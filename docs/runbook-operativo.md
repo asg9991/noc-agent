@@ -77,6 +77,24 @@ Pendiente operativo:
   (`template_telegram_webhook.xml`, 4 commits); purgar el historial es una
   decisión destructiva aparte (estilo P15) que solo vale después de rotar.
 
+### Rotación de token del hub (error_auth)
+
+Cuando `l2agent` devuelve `error_auth` (401/403), el bearer del hub está vencido,
+revocado o mal copiado. No reintentar en loop: el error es de credencial.
+
+1. Crear un token nuevo en Zabbix (UI: Users → API tokens, o `token.create` +
+   `token.generate`; el valor se muestra una sola vez).
+2. Actualizar el token en la config del hub (`docker/zabbix-mcp-config.toml`,
+   `api_token = "..."`) y en el entorno del agente si aplica. Nunca commitearlo.
+3. Reiniciar el hub/agente y correr el smoke test (`apiinfo.version` + una tool
+   read-only).
+4. Recién entonces borrar el token viejo (`token.delete` o Revoke en la UI).
+5. Verificar que `l2agent` ya no devuelve `error_auth`; el audit debe registrar
+   la tool con éxito.
+
+El token de Zabbix se guarda como `token_hash`; si se pierde el valor, no se
+puede recuperar: hay que generar uno nuevo.
+
 ### Identidad por consumidor (P10)
 
 Dos identidades conviven y no se mezclan (arquitectura §7):
