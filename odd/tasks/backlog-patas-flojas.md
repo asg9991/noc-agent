@@ -243,6 +243,8 @@ outside-view del rango como slice nuevo al mergear a main (P16).
   `main` verde verificado: **132 passed** tras el merge. La rama queda
   cerrada (archivada); borrarla queda pendiente de autorización expresa
   (política local: no borrar ramas).
+  README actualizado (2026-12-04): status y next steps reflejan el merge;
+  suite **193 passed** tras JD#2.
 
 - [x] **P17 · Doc de operación del hub + rotación de tokens** 🟡
   El procedimiento vive suelto en `odd/tasks/l2-local-agent.md` §Cierre.

@@ -2,7 +2,7 @@
 
 Conversational operations assistant for infrastructure monitoring. It answers questions and runs controlled actions over observability tools (Zabbix first) from the channels each client already uses (adapters: mail, Discord, Telegram) and from code agents talking directly to the same MCP hub (no chat in the middle). Reference instance: mail-first.
 
-> **Status: Phase 3 — L2 local agent complete on `feature/l2-local-agent` (pending merge).** Canonical design lives here in `docs/arquitectura.md` (plus `propuesta-bosquejo.md` and `arquitectura-resumen.md`). `agent/` holds the L0/L1/L2 router + read-only Zabbix CLI + thin MCP client (`agent/mcp_client.py`, allowlist-gated); `l2agent/` holds the local L2 agent (decision loop, guardrails, audit JSONL, proactive watch + notify, 0 tokens); `mcp/` holds the curated client catalog (`mcp/curated-tools.json`, 20 read-only tools split operator/technician). Lab data work (Phases 0–2) continues in the zbx-in-docker repo. Operations: `docs/runbook-operativo.md`.
+> **Status: Phase 3 — L2 local agent complete and merged to `main` (P16, merge `708114e`, 2026-11-12; Judgment Day #2 applied 2026-11-13; 193 tests green).** Canonical design lives here in `docs/arquitectura.md` (plus `propuesta-bosquejo.md` and `arquitectura-resumen.md`). `agent/` holds the L0/L1/L2 router + read-only Zabbix CLI + thin MCP client (`agent/mcp_client.py`, allowlist-gated); `l2agent/` holds the local L2 agent (decision loop, guardrails, audit JSONL, proactive watch + notify, 0 tokens); `mcp/` holds the curated client catalog (`mcp/curated-tools.json`, 20 read-only tools split operator/technician). Lab data work (Phases 0–2) continues in the zbx-in-docker repo. Operations: `docs/runbook-operativo.md`.
 
 ## Quick path
 
@@ -66,7 +66,7 @@ tras cada merge.
 - [x] Canonical architecture doc migrated here from zbx-in-docker (`docs/arquitectura.md`).
 - [x] L0/L1 router skeleton + read-only CLI (Phase 3).
 - [x] MCP curated catalog (20 tools) + thin allowlist-gated client (merged to main, 18 tests green).
-- [x] Local L2 agent: decision loop + guardrails + audit + watch/notify (`l2agent/`, 76 tests green).
-- [ ] Merge `feature/l2-local-agent` into `main`.
+- [x] Local L2 agent: decision loop + guardrails + audit + watch/notify (`l2agent/`, 193 tests green after Judgment Day #2).
+- [x] Merge `feature/l2-local-agent` into `main` (P16, `708114e`; branch archived, not deleted).
 - [ ] Mail adapter (Phase 4; reference instance is mail-first — Discord/Telegram per instance).
 - [ ] Work the open fix backlog: `odd/tasks/backlog-patas-flojas.md`.
