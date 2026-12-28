@@ -139,8 +139,8 @@ temporal vive en `odd/tasks/l2-local-agent.md` §Cierre).
 
 ## 7. Referencias
 
-- Canónico: `docs/arquitectura.md` (§3–§4 hub + canales).
-- Auditoría: `docs/auditoria-2026-09-10.md`.
+- Canónico: `docs/architecture.md` (§3–§4 hub + canales).
+- Auditoría: `docs/internal/auditoria-2026-09-10.md`.
 - Diseño lab / upgrade parcial: `zbx-in-docker/docs/instalacion.md`.
 - Bitácora: [31] canónica (sup [11] + [13]).
 
@@ -156,7 +156,7 @@ técnico VE (la capa que vende).
 | 1 | Zabbix dispara alerta | webhook → adapter → hilo del incidente con botones | L0 | futuro (adapter Fase 4) |
 | 2 | Guardia clickea Ack/Detalle | botón del hilo | L0/L1 | futuro (adapter Fase 4) |
 | 3 | Guardia pregunta en el hilo | reply en el hilo (el historial es el contexto) | L2 | futuro (adapter Fase 4) |
-| 4 | Técnico profundiza solo | su agente → directo al hub | nadie (self-service) | hoy (token + rol propios + `docs/kit-tecnico.md`) |
+| 4 | Técnico profundiza solo | su agente → directo al hub | nadie (self-service) | hoy (token + rol propios + `docs/technician-kit.md`) |
 | 5 | Técnico pide criterio | mensaje al noc-agent vía adapter | L2 | futuro (adapter Fase 4) |
 | 6 | Watch programado | cron/systemd → `l2agent/watch.py` | L0 (0 tokens) | parcial hoy: barrido + aviso (timer 15 min); falta redactado LLM (P22) |
 | 7 | Agente externo pide criterio | `pedir_criterio` como tool (agent-as-tool) | L2 | futuro (decisiones: quién paga tokens, contrato de escalamiento) |

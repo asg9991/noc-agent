@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "noc-agent"
 version = "0.1.0"
-description = "NOC Agent orchestrator skeleton (Zabbix read-only CLI + L0/L1/L2 router)"
+description = "Conversational operations assistant over MCP for Zabbix monitoring (L0/L1/L2 router + local L2 agent)"
 requires-python = ">=3.10"
 dependencies = [
     "httpx",

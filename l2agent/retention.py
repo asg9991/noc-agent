@@ -20,7 +20,7 @@ contenido completo; la poda de edad elimina únicamente lo expirado por
 política. Líneas sin `ts` parseable se conservan (borrar lo que no se
 entiende sería perder auditoría).
 
-Procedimiento operativo y cron: docs/runbook-operativo.md. Backup offsite
+Procedimiento operativo y cron: docs/internal/runbook-operativo.md. Backup offsite
 del estado: P14 del backlog.
 """
 

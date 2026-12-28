@@ -1,7 +1,7 @@
 # Feature: l2-local-agent (L2 en contenedor Docker)
 
 Objetivo: agente local L2 que cubra el stub de `router.handle_l2`, viviendo en un
-contenedor Docker. Ejecuta la decisión ya aprobada en `docs/arquitectura.md` §9
+contenedor Docker. Ejecuta la decisión ya aprobada en `docs/architecture.md` §9
 (instancia de referencia: L2 con LLM/agente local + mail).
 Problema: `handle_l2` devuelve "no implementado, usar MCP"; no hay loop agente,
 ni guardrails, ni auditoría de decisiones.
@@ -80,7 +80,7 @@ Route: inline (delegación no disponible en este runtime) + piezas chicas ya ent
   - watch 5 min (288/día): ~580K tok vs 200K TPD ❌, ~600 req vs 1K ⚠️
   - watch 10 min (144/día): ~290K vs 200K ⚠️ marginal
   - watch 15 min (96/día): ~190K vs 200K ✓ justo
-- Síntesis para cliente en `docs/comparativa-modelos.md` (carga medida,
+- Síntesis para cliente en `docs/internal/comparativa-modelos.md` (carga medida,
   límites, precios, escenarios S1–S3, recomendación por etapas). Bitácora
   de opciones considerada acá:
   a) gratis + cadencia ≥15 min + backoff (cero costo, margen fino);

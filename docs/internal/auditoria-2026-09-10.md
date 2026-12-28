@@ -29,7 +29,7 @@ Sin valores de secretos: solo existencia/patrones. Sin commits.
 
 ## Docs
 
-- Desactualizados: `zbx-in-docker/README.md` (sin hub/MCP/Telegram/simulator), `noc-agent/docs/arquitectura-resumen.md`
+- Desactualizados: `zbx-in-docker/README.md` (sin hub/MCP/Telegram/simulator), `noc-agent/README.md (one-page summary)`
   (apunta a ubicación vieja del diseño canónico).
 - Parcial: runbook de upgrade (`instalacion.md`, 3 pasos sin backup/restore/verificación).
 - Faltantes: doc de operación del MCP (runbook operativo + rotación de tokens), troubleshooting general,

@@ -161,7 +161,7 @@ outside-view del rango como slice nuevo al mergear a main (P16).
   (comandos fijos, sin decisión de routing).
 
 - [x] **P12 · Secretos y permisos pendientes de rotar** 🟠
-  Según `docs/auditoria-2026-09-10.md`: toml del hub con token en 644, `.env`
+  Según `docs/internal/auditoria-2026-09-10.md`: toml del hub con token en 644, `.env`
   del lab en 664, token de Telegram presente en historial git del lab.
   Rotar y corregir permisos (sin pegar valores en ningún repo).
   Verificación: checklist tildada en el runbook §4.

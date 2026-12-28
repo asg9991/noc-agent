@@ -1,4 +1,4 @@
-"""Router L0/L1/L2 segun doctrina de costos (docs/arquitectura.md).
+"""Router L0/L1/L2 segun doctrina de costos (docs/architecture.md).
 
 L0: reglas exactas (0 tokens) -> handlers directos.
 L1: clasificador por keywords simple -> MISMO handler de L0.
