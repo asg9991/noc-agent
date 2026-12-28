@@ -1,14 +1,15 @@
-"""Manos del agente L2: superficie angosta sobre el hub MCP.
+"""Hands of the L2 agent: narrow surface over the MCP hub.
 
-El loop nunca llama a MCPClient directo: pasa por acá. Tres garantías:
+The loop never calls MCPClient directly: it goes through here. Three
+guarantees:
 
-1. Solo tools curadas: el gate de mcp_client (PermissionError) frena el resto
-   antes de tocar la red. Lo denegado se propaga fuerte: es error de
-   programación o fuga del prompt, tiene que verse.
-2. Salida compactada con límite siempre (doctrina de tokens, palanca #2):
-   las listas se truncan y avisan lo que quedó afuera.
-3. Errores de transporte normalizados a texto: el loop razona sobre strings,
-   no sobre excepciones. Lo transitorio (hub caído) se reporta, no se rompe.
+1. Curated tools only: the mcp_client gate (PermissionError) stops the rest
+   before touching the network. Denied calls propagate loudly: it is a
+   programming error or a prompt leak, it must be visible.
+2. Compacted output with a limit always (token doctrine, lever #2):
+   lists are truncated and report what was left out.
+3. Transport errors normalized to text: the loop reasons over strings,
+   not exceptions. Transient failures (hub down) are reported, not fatal.
 """
 
 from __future__ import annotations
@@ -20,8 +21,8 @@ from mcp.catalog import tools_for
 
 from l2agent.errors import classify, result_for
 
-MAX_RESULTS = 50  # límite duro por llamada; el loop puede pedir menos
-MAX_CHARS = 4000  # techo de texto devuelto por llamada (tokens)
+MAX_RESULTS = 50  # hard limit per call; the loop may request fewer
+MAX_CHARS = 4000  # ceiling of text returned per call (tokens)
 
 
 class ToolClient(Protocol):
@@ -29,31 +30,31 @@ class ToolClient(Protocol):
 
 
 def list_available(role: str) -> list[str]:
-    """Nombres curados para un rol ('operator' | 'technician'). Sin schemas."""
+    """Curated names for a role ('operator' | 'technician'). No schemas."""
     return tools_for(role)
 
 
 def run(
     client: ToolClient, name: str, args: dict[str, Any] | None = None, *, limit: int = MAX_RESULTS
 ) -> str:
-    """Ejecuta una tool curada y devuelve texto compacto para el loop."""
+    """Run a curated tool and return compact text for the loop."""
     try:
         result = client.call_tool(name, dict(args or {}))
     except PermissionError:
-        raise  # el gate habla fuerte: no se normaliza ni se esconde
+        raise  # the gate speaks loudly: not normalized or hidden
     except Exception as exc:
-        # La clase viaja en el prefijo: el loop la lee sin parsear texto.
-        # Lo no clasificable keeps "error:" (contrato viejo intacto).
+        # The class travels in the prefix: the loop reads it without parsing text.
+        # Unclassified errors keep "error:" (old contract intact).
         return f"{result_for(classify(exc))}: {exc}"
     if isinstance(result, list) and len(result) > limit:
         shown = result[:limit]
         rest = len(result) - limit
         return (
             json.dumps(shown, ensure_ascii=False)
-            + f"\n…({rest} más afuera: pedí con filtros o menor límite)"
+            + f"\n…({rest} more left out: request with filters or a smaller limit)"
         )
     text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
     if len(text) > MAX_CHARS:
         return (text[:MAX_CHARS]
-                + f"\n…({len(text) - MAX_CHARS} caracteres afuera: salida recortada)")
+                + f"\n…({len(text) - MAX_CHARS} characters left out: output truncated)")
     return text

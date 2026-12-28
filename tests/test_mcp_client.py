@@ -102,8 +102,8 @@ def test_gate_blocks_writes_before_network():
 
 
 def test_sse_multiframe_devuelve_resultado_no_la_notificacion():
-    """B-1: si después del resultado llega una notificación, la respuesta
-    sigue siendo el resultado (antes: se tragaba y devolvía None)."""
+    """B-1: if a notification arrives after the result, the response is
+    still the result (before: it was swallowed and returned None)."""
     text = ('data: {"jsonrpc":"2.0","id":1,"result":{"tools":[1]}}\n\n'
             'data: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n')
     env = _extract_jsonrpc(text)
@@ -111,7 +111,7 @@ def test_sse_multiframe_devuelve_resultado_no_la_notificacion():
 
 
 def test_sse_data_sin_espacio_y_multilinea():
-    """A-5: 'data:{...}' (spec SSE) y campos data multi-línea se parsean."""
+    """A-5: 'data:{...}' (SSE spec) and multi-line data fields are parsed."""
     assert _extract_jsonrpc('data:{"jsonrpc":"2.0","id":1,"result":5}'
                             )["result"] == 5
     multi = 'data: {"jsonrpc":"2.0","id":1,\ndata:  "result": 7}\n\n'
@@ -119,15 +119,15 @@ def test_sse_data_sin_espacio_y_multilinea():
 
 
 def test_sse_solo_notificaciones_es_error_loud():
-    """B-1: un stream sin envelope de respuesta NO devuelve None en
-    silencio — falla loud."""
+    """B-1: a stream without a response envelope does NOT return None
+    silently — it fails loud."""
     with pytest.raises(RuntimeError):
         _extract_jsonrpc('data: {"jsonrpc":"2.0","method":"ping"}\n\n')
 
 
 def test_initialize_no_traga_errores_jsonrpc():
-    """B-2: un rechazo JSON-RPC del handshake debe disparar error (y el
-    alarm de rotación), no devolver '' como si nada."""
+    """B-2: a JSON-RPC rejection of the handshake must trigger an error
+    (and the rotation alarm), not return '' as if nothing happened."""
     class _ErrTransport:
         def post(self, url, json=None, headers=None):
             body = {"jsonrpc": "2.0", "id": json["id"],
@@ -140,21 +140,21 @@ def test_initialize_no_traga_errores_jsonrpc():
 
 
 def test_sse_notificacion_previa_no_opaca_resultado():
-    """B-1: orden inverso también devuelve el resultado."""
+    """B-1: reverse order also returns the result."""
     text = ('data: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n'
             'data: {"jsonrpc":"2.0","id":1,"result":{"ok":1}}\n\n')
     assert _extract_jsonrpc(text).get("result") == {"ok": 1}
 
 
 def test_sse_crlf_y_primera_respuesta_gana():
-    """B-1: eventos CRLF y preferencia por el primer envelope de respuesta."""
+    """B-1: CRLF events and preference for the first response envelope."""
     text = ('data: {"jsonrpc":"2.0","id":1,"result":3}\r\n\r\n'
             'data: {"jsonrpc":"2.0","id":1,"error":{"code":-1,"message":"x"}}\r\n\r\n')
     assert _extract_jsonrpc(text)["result"] == 3
 
 
 def test_sse_datos_malformados_o_no_dict_fallan_loud():
-    """B-1: sin envelope de respuesta utilizable, nunca None silencioso."""
+    """B-1: without a usable response envelope, never a silent None."""
     with pytest.raises(RuntimeError):
         _extract_jsonrpc("data: not-json\n\n")
     with pytest.raises(RuntimeError):
@@ -162,7 +162,7 @@ def test_sse_datos_malformados_o_no_dict_fallan_loud():
 
 
 def test_initialize_ok_devuelve_sesion():
-    """B-2 (regresión): el camino de éxito sigue devolviendo la sesión."""
+    """B-2 (regression): the success path still returns the session."""
     class _OkTransport:
         def post(self, url, json=None, headers=None):
             return _FakeResp('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}',

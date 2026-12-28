@@ -1,22 +1,23 @@
-"""Workflow del agente L2: el loop observa → piensa → actúa → verifica.
+"""L2 agent workflow: the loop observes -> thinks -> acts -> verifies.
 
-El patrón es viejo y probado, solo cambia quién piensa adentro:
+The pattern is old and proven; only who thinks inside changes:
 
-- ReAct (2022, agentes LLM): Thought → Action → Observation, repetir.
-- OODA (Boyd, aviación): Observe → Orient → Decide → Act, repetir.
-- Control clásico (el termostato): sensor → comparador → actuador, repetir.
-- Tu arquitectura §1: Monitorear → Notificar → Comprender → Asistir → Actuar.
+- ReAct (2022, LLM agents): Thought -> Action -> Observation, repeat.
+- OODA (Boyd, aviation): Observe -> Orient -> Decide -> Act, repeat.
+- Classic control (the thermostat): sensor -> comparator -> actuator, repeat.
+- Your architecture §1: Monitor -> Notify -> Understand -> Assist -> Act.
 
-Acá el "orient/decide" lo ocupa un modelo (inyectado como callable: en lab
-un fake guionado, en producción el LLM). El resto es determinista y testeable.
+Here "orient/decide" is filled by a model (injected as a callable: in lab a
+scripted fake, in production the LLM). The rest is deterministic and
+testable.
 
-Tres reglas estructurales, sin excepción:
+Three structural rules, no exceptions:
 
-1. Tope de iteraciones: todo loop termina (costo + blast radius acotados).
-2. Anti-repetición: misma acción dos veces = estancado, se corta.
-3. Anti-alucinación por construcción: las observaciones SOLO salen de run()
-   (datos reales de tools); el modelo nunca genera una observación. Si no hay
-   dato, el modelo lo ve y lo dice.
+1. Iteration cap: every loop terminates (cost + blast radius bounded).
+2. Anti-repetition: same action twice = stuck, it stops.
+3. Anti-hallucination by construction: observations ONLY come from run()
+   (real tool data); the model never generates an observation. If there is no
+   data, the model sees it and says so.
 """
 
 from __future__ import annotations
@@ -29,13 +30,13 @@ from l2agent.errors import classify, result_for
 from l2agent.guardrails import DeniedHook, classify as classify_tool, denied
 from l2agent.tools import ToolClient, run as run_tool
 
-MAX_ITERS = 5  # vueltas máximas por objetivo (terminación + costo acotados)
+MAX_ITERS = 5  # max turns per goal (termination + bounded cost)
 
 
 class Model(Protocol):
     def decide(self, goal: str, history: list[dict[str, Any]]) -> dict[str, Any]:
-        """Devuelve {'thought': str, 'action': {'tool', 'args'} | None,
-        'answer': str | None}. Con acción se ejecuta; con respuesta se cierra."""
+        """Return {'thought': str, 'action': {'tool', 'args'} | None,
+        'answer': str | None}. With an action it runs; with an answer it closes."""
         ...
 
 
@@ -50,14 +51,14 @@ def run_loop(
     max_iters: int = MAX_ITERS,
     on_denied: DeniedHook = None,
 ) -> str:
-    """Corre el loop hasta respuesta, tope o estancamiento. Devuelve texto."""
+    """Run the loop until an answer, the cap or stagnation. Returns text."""
     history: list[dict[str, Any]] = []
     seen: set[str] = set()
 
-    # Handshake perezoso: si el cliente sabe inicializar sesión (MCP real),
-    # se conecta solo. Los fakes de tests no lo tienen y no les pasa nada.
-    # Si el handshake falla, se clasifica igual que cualquier error: antes
-    # un 401 acá reventaba el loop sin dejar traza en audit.
+    # Lazy handshake: if the client knows how to initialize a session (real
+    # MCP), it connects by itself. Test fakes do not have it and nothing
+    # happens to them. If the handshake fails, it is classified like any
+    # error: before, a 401 here crashed the loop without leaving an audit trace.
     init = getattr(client, "initialize", None)
     if callable(init):
         try:
@@ -68,32 +69,32 @@ def run_loop(
                          channel=channel, result=result,
                          detail={"error": str(exc)[:300], "error_kind": result})
             if result == "error_auth":
-                return ("corté con alarma: el hub rechazó la credencial en el "
-                        "handshake (401/403 o bearer inválido); rotá el token, "
-                        "no reintentes igual.")
-            return f"corté: no hay sesión con el hub ({result}): {str(exc)[:200]}"
+                return ("stopped with alarm: the hub rejected the credential "
+                        "during the handshake (401/403 or invalid bearer); "
+                        "rotate the token, don't retry blindly.")
+            return f"stopped: no session with the hub ({result}): {str(exc)[:200]}"
 
     for _ in range(max_iters):
         try:
             step = model.decide(goal, history)
         except Exception as exc:
-            # El modelo también tiene credencial (API key) y también se cae
-            # la red: antes esto reventaba el loop sin dejar traza en audit.
+            # The model also has a credential (API key) and the network also
+            # goes down: before, this crashed the loop without an audit trace.
             result = result_for(classify(exc))
-            log_decision(audit_path, actor=actor, action="modelo_decide",
+            log_decision(audit_path, actor=actor, action="model_decide",
                          channel=channel, result=result,
                          detail={"error": str(exc)[:300], "error_kind": result})
             if result == "error_auth":
-                return ("corté con alarma: la credencial del modelo falló "
-                        "(401/403 o key inválida); revisá la API key, "
-                        "no reintentes igual.")
-            return f"corté: el modelo falló ({result}): {str(exc)[:200]}"
+                return ("stopped with alarm: the model credential failed "
+                        "(401/403 or invalid key); check the API key, "
+                        "don't retry blindly.")
+            return f"stopped: the model failed ({result}): {str(exc)[:200]}"
         thought = step.get("thought", "")
         action = step.get("action")
         if action is None:
-            answer = step.get("answer") or "corté: el modelo cerró sin decisión."
+            answer = step.get("answer") or "stopped: the model closed without a decision."
             usage = getattr(model, "usage_total", None) or {}
-            log_decision(audit_path, actor=actor, action="respuesta_final",
+            log_decision(audit_path, actor=actor, action="final_response",
                          channel=channel, result="ok",
                          detail={"answer": answer[:500], "usage": usage})
             return answer
@@ -102,8 +103,8 @@ def run_loop(
         key = tool + ":" + json.dumps(args, sort_keys=True)
         if key in seen:
             return (
-                f"corté: el modelo está repitiendo la acción {tool} "
-                "con los mismos parámetros (posible loop)."
+                f"stopped: the model is repeating action {tool} "
+                "with the same parameters (possible loop)."
             )
         seen.add(key)
         reason = classify_tool(tool)
@@ -111,15 +112,15 @@ def run_loop(
             denied(tool, actor=actor, channel=channel, audit_path=audit_path,
                    reason=reason, on_denied=on_denied)
             observation = (
-                f"denegado ({reason}): la tool {tool!r} no está permitida."
+                f"denied ({reason}): tool {tool!r} is not allowed."
             )
-            result = "denegado"
+            result = "denied"
         else:
             observation = run_tool(client, tool, args)
             if observation.startswith("error_auth:"):
                 result = "error_auth"
-                observation += (" (alarma: credencial del hub inválida o vencida; "
-                                "avisá al operador, no reintentes igual.)")
+                observation += (" (alarm: hub credential invalid or expired; "
+                                "notify the operator, don't retry blindly.)")
             elif observation.startswith("error_transient:"):
                 result = "error_transient"
             else:
@@ -132,5 +133,5 @@ def run_loop(
         history.append({"thought": thought, "action": action,
                         "observation": observation})
 
-    last = history[-1]["observation"][:200] if history else "sin observaciones"
-    return f"corté por tope de {max_iters} iteraciones; última observación: {last}"
+    last = history[-1]["observation"][:200] if history else "no observations"
+    return f"stopped at the {max_iters} iteration cap; last observation: {last}"

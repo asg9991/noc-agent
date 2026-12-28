@@ -36,10 +36,10 @@ _BASE_HEADERS = {
 def resolve_bearer(explicit: str = "") -> str:
     """Bearer without ever printing it. Explicit > env > file.
 
-    El archivo es MCP_BEARER_FILE si está definido, si no el default de lab
-    (/tmp/.mcp_bearer). En producción: apuntar MCP_BEARER_FILE a un archivo
-    600 bajo $XDG_RUNTIME_DIR o el home del servicio — /tmp es directorio
-    compartido y solo vale para lab (P13, runbook §4).
+    The file is MCP_BEARER_FILE when set, otherwise the lab default
+    (/tmp/.mcp_bearer). In production: point MCP_BEARER_FILE to a 600 file
+    under $XDG_RUNTIME_DIR or the service home — /tmp is a shared directory
+    and only valid for lab (P13, runbook §4).
     """
     if explicit:
         return explicit
@@ -52,16 +52,16 @@ def resolve_bearer(explicit: str = "") -> str:
         value = path.read_text(encoding="utf-8").strip()
     except OSError as exc:
         if file_env:
-            # Un path configurado que no se lee = misconfiguración del
-            # operador: avisar acá (el 401 tardío manda a rotar el token
-            # equivocado). El default de lab ausente es estado válido.
-            print(f"aviso: no se pudo leer el bearer en {path}: {exc}",
+            # A configured path that cannot be read = operator
+            # misconfiguration: warn here (the late 401 sends you to rotate
+            # the wrong token). A missing lab default is a valid state.
+            print(f"warning: could not read bearer at {path}: {exc}",
                   file=sys.stderr)
         return ""
     try:
         mode = path.stat().st_mode & 0o777
         if mode & 0o077:
-            print(f"aviso: {path} tiene permisos {mode:04o}; debe ser 600 "
+            print(f"warning: {path} has permissions {mode:04o}; expected 600 "
                   "(runbook §4)", file=sys.stderr)
     except OSError:
         pass
@@ -69,13 +69,13 @@ def resolve_bearer(explicit: str = "") -> str:
 
 
 def _extract_jsonrpc(text: str) -> dict[str, Any]:
-    """Parse plain JSON o streams SSE en el envelope de respuesta.
+    """Parse plain JSON or SSE streams in the response envelope.
 
-    SSE: eventos separados por líneas en blanco; `data:` (con o sin espacio,
-    spec SSE) puede ser multi-línea y se une con \n. De todos los eventos se
-    prefiere el envelope de RESPUESTA JSON-RPC (result/error): una
-    notificación posterior jamás se come el resultado (B-1), y un stream sin
-    envelope de respuesta falla loud en vez de devolver None.
+    SSE: events separated by blank lines; `data:` (with or without a space,
+    SSE spec) may be multi-line and is joined with \n. Across all events the
+    JSON-RPC RESPONSE envelope (result/error) is preferred: a later
+    notification never swallows the result (B-1), and a stream without a
+    response envelope fails loud instead of returning None.
     """
     text = text.strip()
     if not text:
@@ -99,8 +99,8 @@ def _extract_jsonrpc(text: str) -> dict[str, Any]:
     for env in envelopes:
         if "result" in env or "error" in env:
             return env
-    raise RuntimeError("Unrecognized MCP response shape (sin envelope de "
-                       "respuesta en el stream)")
+    raise RuntimeError("Unrecognized MCP response shape (no response envelope "
+                       "in the stream)")
 
 
 class MCPClient:
@@ -171,8 +171,8 @@ class MCPClient:
             self.session_id = session
         envelope = _extract_jsonrpc(resp.text)  # ignore capabilities
         if "error" in envelope:
-            # Un rechazo del handshake debe disparar el alarm de rotación
-            # del loop, no devolver '' como si nada (B-2).
+            # A handshake rejection must trigger the loop's rotation alarm,
+            # not return '' as if nothing happened (B-2).
             raise RuntimeError(f"MCP error: {envelope['error']}")
         return self.session_id or ""
 

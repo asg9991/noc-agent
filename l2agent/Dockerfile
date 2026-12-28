@@ -1,5 +1,5 @@
-# Casa 3 en contenedor: solo lo necesario para correr el L2.
-# Base alpine porque ya está en el lab (cero pull). Non-root siempre.
+# House 3 in a container: only what is needed to run L2.
+# Alpine base because it is already in the lab (zero pull). Non-root always.
 FROM python:3.12-alpine
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

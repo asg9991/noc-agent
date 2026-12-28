@@ -5,16 +5,16 @@
     "Budget: 15-25 tools max per token, never the full ~237-tool catalog (arch doc: full schemas cost ~100k tokens per turn).",
     "IN: read-only getters (*_get) for daily triage (operator) plus diagnostics/analytics/reporting (technician). ALL tools take FLAT args on hub 1.36.1 (verified 2026-10-07: the 'params' wrapper is silently ignored, filters included); report_generate is PDF-only.",
     "OUT: every write (*_create/update/delete, event_acknowledge, maintenance/sla write ops), raw_api_call (bypasses the read-only gate), and user/token/script/admin tools. Defense in depth: the hub enforces read_only at the gate; this list only shrinks what L2 can ask for.",
-    "Name verification status (2026-09-26): problem_active_get, host_status_get and host_get were called against the live lab hub during the Fase 2 spike; the remaining names follow the same <resource>_<qualifier>_get convention. Re-validate against a live tools/list once a read-only bearer is available; mcp/catalog.py:validate_catalog() enforces count and read-only shape, not hub existence."
+    "Name verification status (2026-09-26): problem_active_get, host_status_get and host_get were called against the live lab hub during the Phase 2 spike; the remaining names follow the same <resource>_<qualifier>_get convention. Re-validate against a live tools/list once a read-only bearer is available; mcp/catalog.py:validate_catalog() enforces count and read-only shape, not hub existence."
   ],
   "version": 1,
   "roles": {
     "operator": [
-      {"name": "problem_active_get", "args": "flat", "why": "Daily triage baseline: active problems. Verified against the lab hub in the Fase 2 spike."},
+      {"name": "problem_active_get", "args": "flat", "why": "Daily triage baseline: active problems. Verified against the lab hub in the Phase 2 spike."},
       {"name": "event_get", "args": "flat", "why": "Event detail behind a problem (clock, severity, objectids) for manual correlation."},
       {"name": "trigger_get", "args": "flat", "why": "Trigger state/expression to tell firing apart from misconfigured triggers."},
-      {"name": "host_get", "args": "flat", "why": "Host inventory baseline. Referenced in the Fase 2 spike write-block check."},
-      {"name": "host_status_get", "args": "flat", "why": "Per-host availability/health summary. Verified against the lab hub in the Fase 2 spike."},
+      {"name": "host_get", "args": "flat", "why": "Host inventory baseline. Referenced in the Phase 2 spike write-block check."},
+      {"name": "host_status_get", "args": "flat", "why": "Per-host availability/health summary. Verified against the lab hub in the Phase 2 spike."},
       {"name": "hostgroup_get", "args": "flat", "why": "Scope triage by host group before drilling into individual hosts."},
       {"name": "item_get", "args": "flat", "why": "See what is actually monitored on a host (key, delay, value type)."},
       {"name": "history_get", "args": "flat", "why": "Raw recent values behind a spike, with an explicit limit."},

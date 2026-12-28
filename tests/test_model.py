@@ -1,7 +1,7 @@
-"""Model tests: parsing JSON + caller OpenAI-compatible, sin red real.
+"""Model tests: JSON parsing + OpenAI-compatible caller, no real network.
 
-El transporte se falsifica con httpx.MockTransport: verificamos qué le
-pedimos al endpoint sin levantar ningún servidor.
+The transport is faked with httpx.MockTransport: we verify what we ask the
+endpoint without starting any server.
 """
 
 import json
@@ -13,8 +13,8 @@ from l2agent.model import ChatModel, parse_step
 
 
 def test_parse_step_json_directo():
-    step = parse_step('{"thought": "t", "action": null, "answer": "hola"}')
-    assert step == {"thought": "t", "action": None, "answer": "hola"}
+    step = parse_step('{"thought": "t", "action": null, "answer": "hello"}')
+    assert step == {"thought": "t", "action": None, "answer": "hello"}
 
 
 def test_parse_step_tolera_fences_de_markdown():
@@ -27,7 +27,7 @@ def test_parse_step_tolera_fences_de_markdown():
 
 def test_parse_step_sin_json_levanta():
     with pytest.raises(ValueError):
-        parse_step("voy a consultar los problemas ahora mismo")
+        parse_step("I am going to check the problems right now")
 
 
 def _transport(payload, visto):
@@ -35,11 +35,11 @@ def _transport(payload, visto):
         assert "chat/completions" in str(request.url)
         body = json.loads(request.content.decode())
         assert body["model"] == "lab-model"
-        assert body["temperature"] == 0  # decisión, no creatividad
-        assert body["max_tokens"] == 512  # decisiones cortas: freno de costo
+        assert body["temperature"] == 0  # decision, not creativity
+        assert body["max_tokens"] == 512  # short decisions: cost brake
         visto.append(body)
         mens = [m for m in body["messages"] if m["role"] == "system"][0]
-        assert "problem_active_get" in mens["content"]  # el modelo ve el menú
+        assert "problem_active_get" in mens["content"]  # the model sees the menu
         return httpx.Response(
             200,
             json={
@@ -55,30 +55,30 @@ def test_chat_model_devuelve_paso_parseado():
     visto = []
     transport = _transport('{"thought": "t", "action": null, "answer": "ok"}', visto)
     model = ChatModel(base_url="http://x/v1", model="lab-model", transport=transport)
-    step = model.decide("¿hay alertas?", [])
+    step = model.decide("any alerts?", [])
     assert step["answer"] == "ok"
     assert len(visto) == 1
 
 
 def test_chat_model_manda_la_historia_al_endpoint():
     visto = []
-    transport = _transport('{"thought": "t2", "action": null, "answer": "listo"}', visto)
+    transport = _transport('{"thought": "t2", "action": null, "answer": "ready"}', visto)
     model = ChatModel(base_url="http://x/v1", model="lab-model", transport=transport)
     history = [
-        {"thought": "consulto", "action": {"tool": "problem_active_get", "args": {}},
-         "observation": "2 problemas"},
+        {"thought": "checking", "action": {"tool": "problem_active_get", "args": {}},
+         "observation": "2 problems"},
     ]
-    model.decide("¿hay alertas?", history)
+    model.decide("any alerts?", history)
     user = [m for m in visto[0]["messages"] if m["role"] == "user"][0]
-    assert "2 problemas" in user["content"]  # la observación viaja al modelo
+    assert "2 problems" in user["content"]  # the observation travels to the model
 
 
 def test_chat_model_acumula_usage_por_corrida():
     visto = []
     transport = _transport('{"thought": "t", "action": null, "answer": "ok"}', visto)
     model = ChatModel(base_url="http://x/v1", model="lab-model", transport=transport)
-    model.decide("hola", [])
-    model.decide("hola", [])
+    model.decide("hello", [])
+    model.decide("hello", [])
     assert model.usage_total == {"prompt_tokens": 200, "completion_tokens": 100}
 
 
@@ -93,22 +93,22 @@ def _transport_nativo(respuesta, visto):
 
 def test_gpt_oss_manda_tools_nativas_y_qwen_no():
     visto_oss, visto_qwen = [], []
-    resp_oss = {"choices": [{"message": {"content": "nada"}}],
+    resp_oss = {"choices": [{"message": {"content": "nothing"}}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     resp_qwen = {"choices": [{"message": {"content":
-        '{"thought": "t", "action": null, "answer": "nada"}'}}],
+        '{"thought": "t", "action": null, "answer": "nothing"}'}}],
                  "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     m_oss = ChatModel(base_url="http://x/v1", model="openai/gpt-oss-120b",
                       transport=_transport_nativo(resp_oss, visto_oss))
     m_qwen = ChatModel(base_url="http://x/v1", model="qwen/qwen3-32b",
                        transport=_transport_nativo(resp_qwen, visto_qwen))
-    m_oss.decide("hola", [])
-    m_qwen.decide("hola", [])
+    m_oss.decide("hello", [])
+    m_qwen.decide("hello", [])
     tools = visto_oss[0].get("tools") or []
     assert visto_oss[0].get("tool_choice") == "auto"
     assert {t["function"]["name"] for t in tools} >= {"problem_active_get"}
-    assert "tools" not in visto_qwen[0]  # qwen sigue texto, sin cambios
-    assert visto_oss[0]["max_tokens"] == 2048  # razonar consume cupo
+    assert "tools" not in visto_qwen[0]  # qwen still uses text, unchanged
+    assert visto_oss[0]["max_tokens"] == 2048  # reasoning consumes budget
     assert visto_qwen[0]["max_tokens"] == 512
 
 
@@ -122,7 +122,7 @@ def test_tool_calls_nativa_se_traduce_a_paso():
             "usage": {"prompt_tokens": 100, "completion_tokens": 50}}
     model = ChatModel(base_url="http://x/v1", model="openai/gpt-oss-120b",
                       transport=_transport_nativo(resp, visto))
-    step = model.decide("¿hay alertas?", [])
+    step = model.decide("any alerts?", [])
     assert step["action"] == {"tool": "problem_active_get", "args": {}}
     assert step["answer"] is None
     assert model.usage_total == {"prompt_tokens": 100, "completion_tokens": 50}
@@ -130,13 +130,13 @@ def test_tool_calls_nativa_se_traduce_a_paso():
 
 def test_respuesta_texto_nativa_es_answer_directa():
     visto = []
-    resp = {"choices": [{"message": {"content": "Hay 2 problemas."}}],
+    resp = {"choices": [{"message": {"content": "There are 2 problems."}}],
             "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     model = ChatModel(base_url="http://x/v1", model="openai/gpt-oss-120b",
                       transport=_transport_nativo(resp, visto))
-    step = model.decide("¿hay alertas?", [])
-    assert step == {"thought": "Hay 2 problemas.", "action": None,
-                    "answer": "Hay 2 problemas."}
+    step = model.decide("any alerts?", [])
+    assert step == {"thought": "There are 2 problems.", "action": None,
+                    "answer": "There are 2 problems."}
 
 
 def test_override_explicito_apaga_tools_nativas():
@@ -146,12 +146,12 @@ def test_override_explicito_apaga_tools_nativas():
     model = ChatModel(base_url="http://x/v1", model="openai/gpt-oss-120b",
                       native_tools=False,
                       transport=_transport_nativo(resp, visto))
-    with pytest.raises(ValueError):  # texto plano no-JSON en modo texto
-        model.decide("hola", [])
+    with pytest.raises(ValueError):  # plain non-JSON text in text mode
+        model.decide("hello", [])
     assert "tools" not in visto[0]
 
 
-# --- P2: reintento ante 429 con retry-after (el free tier throttlea, no falla)
+# --- P2: retry on 429 with retry-after (the free tier throttles, it does not fail)
 
 
 def _ok_body():
@@ -173,10 +173,10 @@ def test_429_con_retry_after_reintenta_y_resuelve():
     model = ChatModel(base_url="http://x/v1", model="lab-model",
                       transport=httpx.MockTransport(handler),
                       sleep=waits.append)
-    step = model.decide("¿hay alertas?", [])
+    step = model.decide("any alerts?", [])
     assert step["answer"] == "ok"
     assert len(posts) == 2
-    assert waits == [1.0]  # esperó lo que dice el header
+    assert waits == [1.0]  # waited what the header says
 
 
 def test_429_sin_header_usa_backoff_creciente():
@@ -191,10 +191,10 @@ def test_429_sin_header_usa_backoff_creciente():
     model = ChatModel(base_url="http://x/v1", model="lab-model",
                       transport=httpx.MockTransport(handler),
                       sleep=waits.append)
-    step = model.decide("¿hay alertas?", [])
+    step = model.decide("any alerts?", [])
     assert step["answer"] == "ok"
     assert len(posts) == 3
-    assert waits == [2.0, 4.0]  # backoff creciente sin header
+    assert waits == [2.0, 4.0]  # growing backoff without header
 
 
 def test_429_agota_reintentos_y_revienta():
@@ -209,8 +209,8 @@ def test_429_agota_reintentos_y_revienta():
                       transport=httpx.MockTransport(handler),
                       sleep=waits.append)
     with pytest.raises(httpx.HTTPStatusError):
-        model.decide("¿hay alertas?", [])
-    assert len(posts) == 3  # intento + 2 reintentos, y corta
+        model.decide("any alerts?", [])
+    assert len(posts) == 3  # attempt + 2 retries, and stops
     assert waits == [1.0, 1.0]
 
 
@@ -225,12 +225,12 @@ def test_errores_no_429_no_se_reintentan():
                       transport=httpx.MockTransport(handler),
                       sleep=waits.append)
     with pytest.raises(httpx.HTTPStatusError):
-        model.decide("¿hay alertas?", [])
-    assert len(posts) == 1  # comportamiento previo: corta a la primera
+        model.decide("any alerts?", [])
+    assert len(posts) == 1  # prior behavior: stops at the first
     assert waits == []
 
 
-# --- P2b: pacing proactivo entre requests (default 0 = sin comportamiento nuevo)
+# --- P2b: proactive pacing between requests (default 0 = no new behavior)
 
 
 def _transport_ok(visto):
@@ -245,11 +245,11 @@ def test_pacing_espacio_entre_requests():
     model = ChatModel(base_url="http://x/v1", model="lab-model",
                       transport=_transport_ok(visto), sleep=waits.append,
                       min_interval_s=2.0)
-    model.decide("una", [])
-    model.decide("dos", [])  # llega de inmediato: debe esperar la diferencia
+    model.decide("one", [])
+    model.decide("two", [])  # arrives immediately: must wait the difference
     assert len(visto) == 2
     assert len(waits) == 1
-    assert 1.5 < waits[0] <= 2.0  # ~2s (el lapso real entre llamadas es mínimo)
+    assert 1.5 < waits[0] <= 2.0  # ~2s (actual gap between calls is minimal)
 
 
 def test_pacing_no_espera_si_ya_paso_el_intervalo():
@@ -259,21 +259,21 @@ def test_pacing_no_espera_si_ya_paso_el_intervalo():
     model = ChatModel(base_url="http://x/v1", model="lab-model",
                       transport=_transport_ok(visto), sleep=waits.append,
                       min_interval_s=0.01)
-    model.decide("una", [])
-    time.sleep(0.05)  # lapso real > intervalo
-    model.decide("dos", [])
+    model.decide("one", [])
+    time.sleep(0.05)  # actual gap > interval
+    model.decide("two", [])
     assert len(visto) == 2
-    assert waits == []  # nada que esperar
+    assert waits == []  # nothing to wait for
 
 
 def test_pacing_default_cero_no_cambia_comportamiento():
     visto, waits = [], []
     model = ChatModel(base_url="http://x/v1", model="lab-model",
                       transport=_transport_ok(visto), sleep=waits.append)
-    model.decide("una", [])
-    model.decide("dos", [])
+    model.decide("one", [])
+    model.decide("two", [])
     assert len(visto) == 2
-    assert waits == []  # sin intervalo, sin esperas: el contrato previo
+    assert waits == []  # no interval, no waits: prior contract
 
 
 def test_pacing_se_configura_por_env(monkeypatch):

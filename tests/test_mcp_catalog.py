@@ -71,7 +71,7 @@ def test_all_tools_use_flat_args_on_hub_1_36_1():
 
 
 def test_lab_verified_tools_are_present():
-    # Called against the live hub during the Fase 2 spike.
+    # Called against the live hub during the Phase 2 spike.
     for name in ("problem_active_get", "host_status_get", "host_get"):
         assert is_allowed(name) is True
 
@@ -92,16 +92,16 @@ def test_l2_answer_fluye_por_el_gate_curado(tmp_path):
     class FakeModel:
         def decide(self, goal, history):
             if not history:
-                return {"thought": "intento write",
+                return {"thought": "write attempt",
                         "action": {"tool": "host_create", "args": {}}}
-            return {"thought": "denegado", "answer": "Crear no está permitido."}
+            return {"thought": "denied", "answer": "Creating is not allowed."}
 
     class FakeMCP:
         def call_tool(self, name, args=None):  # pragma: no cover
-            raise AssertionError("el gate frena antes de la red")
+            raise AssertionError("the gate stops before the network")
 
     log = tmp_path / "audit.jsonl"
-    text = handle_l2("creá un host", model=FakeModel(), client=FakeMCP(),
+    text = handle_l2("create a host", model=FakeModel(), client=FakeMCP(),
                      actor="ana", channel="lab", audit_path=log)
-    assert text == "Crear no está permitido."
-    assert "denegado" in log.read_text(encoding="utf-8")
+    assert text == "Creating is not allowed."
+    assert "denied" in log.read_text(encoding="utf-8")

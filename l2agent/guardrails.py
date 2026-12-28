@@ -1,16 +1,17 @@
-"""Reglas de la Casa 3: lo prohibido por escrito y el freno de writes.
+"""House 3 rules: what is forbidden in writing and the write brake.
 
-Tres piezas, en orden de uso por el loop (T4):
+Three pieces, in order of use by the loop (T4):
 
-- classify(): ¿esta tool está permitida? Si no, ¿parece write o es desconocida?
-- denied(): registra la denegación en el audit (T1) y avisa al hook.
-- require_confirmation(): freno de writes futuros. Hoy todo llega sin
-  confirmar y se frena; cuando exista el modal humano, confirmed=True deja
-  pasar y audita QUIÉN autorizó.
+- classify(): is this tool allowed? If not, does it look like a write or is
+  it unknown?
+- denied(): records the denial in the audit (T1) and notifies the hook.
+- require_confirmation(): brake for future writes. Today everything arrives
+  unconfirmed and is stopped; once the human modal exists, confirmed=True
+  lets it through and audits WHO authorized it.
 
-La lista de lo prohibido NO se duplica acá: se referencia la de
-mcp/catalog.py (fuente única). El hook de alarma nunca abre el freno:
-si el hook rompe, la denegación igual queda (fail-closed).
+The forbidden list is NOT duplicated here: it references mcp/catalog.py
+(single source). The alarm hook never opens the brake: if the hook breaks,
+the denial still stands (fail-closed).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from mcp.catalog import is_allowed
 
 from l2agent.audit import log_decision
 
-# Fuente única de lo prohibido: el mismo tuple que valida el catálogo.
+# Single source of the forbidden list: the same tuple the catalog validates.
 _WRITE_MARKERS = catalog._WRITE_MARKERS
 
 WRITE_ATTEMPT = "write_attempt"
@@ -33,7 +34,7 @@ DeniedHook = Callable[[dict[str, Any]], None] | None
 
 
 def classify(name: Any) -> str | None:
-    """None si está curada; si no, 'write_attempt' o 'unknown_tool'."""
+    """None if curated; otherwise 'write_attempt' or 'unknown_tool'."""
     if is_allowed(name):
         return None
     lowered = name.lower() if isinstance(name, str) else ""
@@ -48,7 +49,7 @@ def _notify(hook: DeniedHook, record: dict[str, Any]) -> None:
     try:
         hook(record)
     except Exception:
-        pass  # fail-closed: una alarma rota jamás abre el freno
+        pass  # fail-closed: a broken alarm never opens the brake
 
 
 def denied(
@@ -60,13 +61,13 @@ def denied(
     reason: str | None = None,
     on_denied: DeniedHook = None,
 ) -> dict[str, Any]:
-    """Registra una denegación (result='denegado'), avisa al hook y la devuelve."""
+    """Record a denial (result='denied'), notify the hook and return it."""
     record = log_decision(
         audit_path,
         actor=actor,
         action=name,
         channel=channel,
-        result="denegado",
+        result="denied",
         detail={"reason": reason or classify(name) or "manual"},
     )
     _notify(on_denied, record)
@@ -82,11 +83,11 @@ def require_confirmation(
     audit_path: str | Path,
     on_denied: DeniedHook = None,
 ) -> bool:
-    """Freno de writes. Sin confirmación: registra, avisa y levanta.
+    """Write brake. Without confirmation: records, notifies and raises.
 
-    Con confirmed=True (futuro modal humano): deja pasar y audita la
-    autorización. Toda autorización de write queda registrada: quién, qué,
-    cuándo. Sin excepciones.
+    With confirmed=True (future human modal): lets it through and audits the
+    authorization. Every write authorization is recorded: who, what, when.
+    No exceptions.
     """
     if confirmed:
         log_decision(
@@ -94,9 +95,9 @@ def require_confirmation(
             actor=actor,
             action=action,
             channel=channel,
-            result="confirmado",
+            result="confirmed",
             detail={},
         )
         return True
     denied(action, actor=actor, channel=channel, audit_path=audit_path, on_denied=on_denied)
-    raise PermissionError(f"Write {action!r} requiere confirmación explícita")
+    raise PermissionError(f"Write {action!r} requires explicit confirmation")

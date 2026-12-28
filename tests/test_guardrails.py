@@ -1,4 +1,4 @@
-"""Guardrails tests: reglas sin red, audit a tmp_path."""
+"""Guardrails tests: network-free rules, audit to tmp_path."""
 
 import pytest
 
@@ -18,7 +18,7 @@ def test_classify_detecta_intento_de_write():
 
 
 def test_classify_marca_desconocida():
-    assert classify("herramienta_inventada") == "unknown_tool"
+    assert classify("invented_tool") == "unknown_tool"
 
 
 def test_denied_registra_y_avisa_al_hook(tmp_path):
@@ -28,29 +28,29 @@ def test_denied_registra_y_avisa_al_hook(tmp_path):
         "host_create", actor="l2", channel="lab", audit_path=log,
         on_denied=avisos.append,
     )
-    assert record["result"] == "denegado"
+    assert record["result"] == "denied"
     assert record["detail"]["reason"] == "write_attempt"
-    assert avisos == [record]  # el hook recibe el registro para alarmar
-    assert log.exists()  # quedó en el audit
+    assert avisos == [record]  # the hook receives the record to alarm
+    assert log.exists()  # it was written to the audit
 
 
 def test_denied_sin_hook_no_rompe(tmp_path):
     log = tmp_path / "audit.jsonl"
     record = denied("x", actor="l2", channel="lab", audit_path=log)
-    assert record["result"] == "denegado"
+    assert record["result"] == "denied"
 
 
 def test_hook_roto_no_abre_el_freno(tmp_path):
     log = tmp_path / "audit.jsonl"
 
     def hook_malo(record):
-        raise RuntimeError("smtp caído")
+        raise RuntimeError("smtp down")
 
     record = denied(
         "host_delete", actor="l2", channel="lab", audit_path=log,
         on_denied=hook_malo,
     )
-    assert record["result"] == "denegado"  # la alarma falló, el freno no
+    assert record["result"] == "denied"  # the alarm failed, the brake did not
     assert log.exists()
 
 
@@ -63,22 +63,22 @@ def test_write_sin_confirmacion_se_frena_y_registra(tmp_path):
             on_denied=avisos.append,
         )
     assert len(avisos) == 1
-    assert avisos[0]["result"] == "denegado"
+    assert avisos[0]["result"] == "denied"
 
 
 def test_write_confirmado_pasa_y_queda_auditado(tmp_path):
     log = tmp_path / "audit.jsonl"
     avisos = []
     assert require_confirmation(
-        "event_acknowledge", confirmed=True, actor="tecnico",
+        "event_acknowledge", confirmed=True, actor="technician",
         channel="lab", audit_path=log, on_denied=avisos.append,
     ) is True
-    assert avisos == []  # autorizado: no hay alarma, pero sí auditoría
-    assert "confirmado" in log.read_text(encoding="utf-8")
+    assert avisos == []  # authorized: no alarm, but audit yes
+    assert "confirmed" in log.read_text(encoding="utf-8")
 
 
 def test_guardrails_no_duplica_lista_de_prohibidos():
-    # La fuente de lo prohibido vive en mcp/catalog.py; acá solo se referencia.
+    # The forbidden list source lives in mcp/catalog.py; here it is only referenced.
     from mcp import catalog
 
     assert guardrails._WRITE_MARKERS is catalog._WRITE_MARKERS

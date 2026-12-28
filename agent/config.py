@@ -1,9 +1,9 @@
-"""Settings desde entorno. Sin secretos en archivos: todo por env.
+"""Settings from the environment. No secrets in files: everything via env.
 
 Variables:
-  ZABBIX_URL    Endpoint JSON-RPC del lab (ej. http://localhost/api_jsonrpc.php)
-  ZABBIX_TOKEN  API token (Bearer). Vacio = sin token.
-  ZABBIX_USER / ZABBIX_PASSWORD  Solo lab local via user.login (env del shell).
+  ZABBIX_URL    Lab JSON-RPC endpoint (e.g. http://localhost/api_jsonrpc.php)
+  ZABBIX_TOKEN  API token (Bearer). Empty = no token.
+  ZABBIX_USER / ZABBIX_PASSWORD  Local lab only via user.login (shell env).
 """
 
 from __future__ import annotations

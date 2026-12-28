@@ -1,4 +1,4 @@
-"""Router tests: cliente fake, sin red."""
+"""Router tests: fake client, no network."""
 
 import json
 
@@ -15,7 +15,7 @@ class FakeClient:
         return [
             {
                 "eventid": "123",
-                "name": "CPU alta en lab-host",
+                "name": "High CPU on lab-host",
                 "severity": "4",
                 "clock": "1700000000",
                 "objectid": "1",
@@ -37,21 +37,21 @@ def test_l0_exact_ack(tmp_path):
     level, text = route("ack", FakeClient(), actor="ana", channel="lab",
                         audit_path=tmp_path / "audit.jsonl")
     assert level == "L0"
-    assert "CPU alta" in text
+    assert "High CPU" in text
 
 
 def test_l1_keyword_routes_to_l0_handler(tmp_path):
-    assert route_l0("hay alertas nuevas?") is None  # no es comando exacto
+    assert route_l0("hay alertas nuevas?") is None  # not an exact command
     assert classify_l1("hay alertas nuevas?") is not None
     level, text = route("hay alertas nuevas?", FakeClient(), actor="ana", channel="lab",
                         audit_path=tmp_path / "audit.jsonl")
     assert level == "L1"
-    assert "CPU alta" in text
+    assert "High CPU" in text
 
 
 def test_l2_sin_modelo_avisa_en_vez_de_romper(monkeypatch, tmp_path):
     monkeypatch.delenv("LLM_MODEL", raising=False)
-    level, text = route("correlaciona la causa raiz con runbooks", FakeClient(), actor="ana", channel="lab",
+    level, text = route("correlate root cause with runbooks", FakeClient(), actor="ana", channel="lab",
                         audit_path=tmp_path / "audit.jsonl")
     assert level == "L2"
     assert text == L2_NO_MODEL
@@ -79,15 +79,15 @@ class FakeMCP:
 def test_l2_con_fakes_corre_el_loop(tmp_path):
     model = FakeModel(
         [
-            {"thought": "veo problemas",
+            {"thought": "I see problems",
              "action": {"tool": "problem_active_get", "args": {}}},
-            {"thought": "listo", "answer": "2 problemas activos."},
+            {"thought": "ready", "answer": "There are 2 active problems."},
         ]
     )
-    fake = FakeMCP(payload=[{"name": "CPU alta"}, {"name": "Disco lleno"}])
+    fake = FakeMCP(payload=[{"name": "High CPU"}, {"name": "Disk full"}])
     log = tmp_path / "audit.jsonl"
-    text = handle_l2("¿hay alertas?", actor="ana", channel="lab", model=model, client=fake, audit_path=log)
-    assert text == "2 problemas activos."
+    text = handle_l2("any alerts?", actor="ana", channel="lab", model=model, client=fake, audit_path=log)
+    assert text == "There are 2 active problems."
     assert fake.calls == [("problem_active_get", {})]
     assert log.exists()
 
@@ -99,22 +99,22 @@ def test_l1_matchea_los_ejemplos_publicados():
 
 
 def test_l1_no_matchea_subcadenas_de_palabras():
-    # 'ack' no vive dentro de 'backup'; 'estación'/'estadística' no traen
-    # 'estado'. La coincidencia es por palabra completa, no por subcadena.
+    # Whole-word matching: 'ack' does not live inside 'backup', and other
+    # longer words containing 'estado' as a substring do not trigger it.
     assert classify_l1("se hizo el backup nocturno") is None
     assert classify_l1("¿cuándo se instaló la estación?") is None
     assert classify_l1("la estadística del mes") is None
 
 
 def test_handle_l2_propaga_actor_y_canal_al_audit(tmp_path):
-    """P10: la identidad real llega hasta run_loop y queda en cada registro."""
+    """P10: the real identity reaches run_loop and stays in every record."""
     import json
     model = FakeModel(
-        [{"thought": "ok", "answer": "listo."}]
+        [{"thought": "ok", "answer": "ready."}]
     )
     fake = FakeMCP(payload=[])
     log = tmp_path / "audit.jsonl"
-    handle_l2("pregunta", model=model, client=fake, audit_path=log,
+    handle_l2("question", model=model, client=fake, audit_path=log,
               actor="ana", channel="mail")
     lineas = [json.loads(x) for x in
               log.read_text(encoding="utf-8").splitlines()]
@@ -130,20 +130,20 @@ def test_route_lleva_actor_y_canal_al_l2(monkeypatch):
         return "ok"
 
     monkeypatch.setattr("agent.router.handle_l2", fake_handle_l2)
-    nivel, _ = route("explica la causa raiz de todo", FakeClient(),
+    nivel, _ = route("explain the root cause of everything", FakeClient(),
                      actor="ana", channel="mail")
     assert nivel == "L2"
     assert visto["actor"] == "ana" and visto["channel"] == "mail"
 
 
 def test_cli_estampa_actor_real_en_audit(tmp_path):
-    """P10: el origen CLI ya no escribe actor fijo "l2"."""
+    """P10: the CLI origin no longer writes a fixed actor "l2"."""
     import json
     from l2agent.main import main as l2_cli_main
-    model = FakeModel([{"thought": "ok", "answer": "listo."}])
+    model = FakeModel([{"thought": "ok", "answer": "ready."}])
     fake = FakeMCP(payload=[])
     log = tmp_path / "audit.jsonl"
-    rc = l2_cli_main(["pregunta", "--actor", "juan", "--audit", str(log)],
+    rc = l2_cli_main(["question", "--actor", "juan", "--audit", str(log)],
                      client=fake, model=model)
     assert rc == 0
     lineas = [json.loads(x) for x in
@@ -154,25 +154,25 @@ def test_cli_estampa_actor_real_en_audit(tmp_path):
 def test_cli_actor_por_env_noc_actor(tmp_path, monkeypatch):
     import json
     from l2agent.main import main as l2_cli_main
-    monkeypatch.setenv("NOC_ACTOR", "guardia-noche")
-    model = FakeModel([{"thought": "ok", "answer": "listo."}])
+    monkeypatch.setenv("NOC_ACTOR", "night-guard")
+    model = FakeModel([{"thought": "ok", "answer": "ready."}])
     fake = FakeMCP(payload=[])
     log = tmp_path / "audit.jsonl"
-    l2_cli_main(["pregunta", "--audit", str(log)], client=fake, model=model)
+    l2_cli_main(["question", "--audit", str(log)], client=fake, model=model)
     lineas = [json.loads(x) for x in
               log.read_text(encoding="utf-8").splitlines()]
-    assert lineas and all(l["actor"] == "guardia-noche" for l in lineas)
+    assert lineas and all(l["actor"] == "night-guard" for l in lineas)
 
 
 def test_origenes_distintos_dejan_actor_distinto(tmp_path):
-    """P10 (criterio de verificación): misma pregunta, dos orígenes, dos actores."""
+    """P10 (verification criterion): same question, two origins, two actors."""
     import json
     from l2agent.main import main as l2_cli_main
     log = tmp_path / "audit.jsonl"
-    model = FakeModel([{"thought": "ok", "answer": "listo."}])
-    l2_cli_main(["pregunta", "--actor", "juan", "--audit", str(log)],
+    model = FakeModel([{"thought": "ok", "answer": "ready."}])
+    l2_cli_main(["question", "--actor", "juan", "--audit", str(log)],
                 client=FakeMCP(payload=[]), model=model)
-    handle_l2("pregunta", model=FakeModel([{"thought": "ok", "answer": "sí."}]),
+    handle_l2("question", model=FakeModel([{"thought": "ok", "answer": "yes."}]),
               client=FakeMCP(payload=[]), audit_path=log,
               actor="ana", channel="mail")
     actores = {json.loads(x)["actor"] for x in
@@ -187,12 +187,12 @@ def _route_records(log):
 
 
 def test_route_deja_traza_por_nivel(tmp_path, monkeypatch):
-    """P11: cada decisión de routing queda registrada con su nivel (§5)."""
+    """P11: every routing decision is recorded with its level (§5)."""
     log = tmp_path / "audit.jsonl"
     route("estado", FakeClient(), actor="ana", channel="lab", audit_path=log)
     route("hay alertas nuevas?", FakeClient(), actor="ana", channel="lab", audit_path=log)
     monkeypatch.delenv("LLM_MODEL", raising=False)
-    route("explica la causa raiz de todo", FakeClient(), actor="ana",
+    route("explain the root cause of everything", FakeClient(), actor="ana",
           channel="lab", audit_path=log)
     regs = _route_records(log)
     assert [r["result"] for r in regs] == ["L0", "L1", "L2"]
@@ -204,90 +204,90 @@ def test_route_deja_traza_por_nivel(tmp_path, monkeypatch):
 def test_main_cli_registra_decision_l2(tmp_path):
     import json
     from l2agent.main import main as l2_cli_main
-    model = FakeModel([{"thought": "ok", "answer": "listo."}])
+    model = FakeModel([{"thought": "ok", "answer": "ready."}])
     log = tmp_path / "audit.jsonl"
-    l2_cli_main(["pregunta", "--actor", "juan", "--audit", str(log)],
+    l2_cli_main(["question", "--actor", "juan", "--audit", str(log)],
                 client=FakeMCP(payload=[]), model=model)
     regs = _route_records(log)
     assert regs and regs[0]["result"] == "L2"
     assert regs[0]["detail"]["handler"] == "run_loop"
-    assert regs[0]["detail"]["text"] == "pregunta"
+    assert regs[0]["detail"]["text"] == "question"
 
 
 def test_cli_actor_default_usa_identidad_del_kernel(tmp_path, monkeypatch):
-    """P11: el default NO es $USER (spoofeable) sino el dueño real del proceso."""
+    """P11: the default is NOT $USER (spoofable) but the real process owner."""
     import json
     import os
     import pwd
     from l2agent.main import main as l2_cli_main
     monkeypatch.delenv("NOC_ACTOR", raising=False)
-    monkeypatch.setenv("USER", "intruso")
-    model = FakeModel([{"thought": "ok", "answer": "listo."}])
+    monkeypatch.setenv("USER", "intruder")
+    model = FakeModel([{"thought": "ok", "answer": "ready."}])
     log = tmp_path / "audit.jsonl"
-    l2_cli_main(["pregunta", "--audit", str(log)],
+    l2_cli_main(["question", "--audit", str(log)],
                 client=FakeMCP(payload=[]), model=model)
     lineas = [json.loads(x) for x in
               log.read_text(encoding="utf-8").splitlines()]
     esperado = pwd.getpwuid(os.getuid()).pw_name
     assert lineas and all(l["actor"] == esperado for l in lineas)
-    assert all(l["actor"] != "intruso" for l in lineas)
+    assert all(l["actor"] != "intruder" for l in lineas)
 
 
-# --- JD#2 info rows: identidad obligatoria, trazas, totales (B-6..B-9/A-4) ---
+# --- JD#2 info rows: mandatory identity, traces, totals (B-6..B-9/A-4) ---
 
 
 def test_identidad_es_obligatoria():
-    """B-7: route()/handle_l2 no fabrican identidad — sin actor/channel
-    explícito, error inmediato (antes: default silencioso 'l2'/'lab')."""
+    """B-7: route()/handle_l2 do not fabricate identity — without explicit
+    actor/channel, immediate error (before: silent default 'l2'/'lab')."""
     from agent.router import route, handle_l2
     with pytest.raises(TypeError):
         route("estado", FakeClient())
     with pytest.raises(TypeError):
-        handle_l2("hola", model=None, client=None)
+        handle_l2("hello", model=None, client=None)
 
 
 def test_traza_cli_se_escribe_antes_de_fallar_por_modelo(tmp_path,
                                                          monkeypatch):
-    """B-5: el intento L2 del CLI queda en el audit aunque falle la
-    construcción del modelo (antes: 0 registros)."""
+    """B-5: the CLI's L2 attempt stays in the audit even if building the
+    model fails (before: 0 records)."""
     from l2agent.main import main as l2main
     monkeypatch.delenv("LLM_MODEL", raising=False)
     log = tmp_path / "audit.jsonl"
     with pytest.raises(SystemExit):
-        l2main(["objetivo", "--audit", str(log)])
+        l2main(["goal", "--audit", str(log)])
     assert log.exists() and '"route"' in log.read_text(encoding="utf-8")
 
 
 def test_min_interval_malo_da_error_amable(tmp_path, monkeypatch):
-    """B-10: LLM_MIN_INTERVAL_S malformado sale con mensaje claro (exit 2),
-    no con traceback crudo."""
+    """B-10: malformed LLM_MIN_INTERVAL_S exits with a clear message (exit 2),
+    not with a raw traceback."""
     from l2agent.main import main as l2main
     monkeypatch.setenv("LLM_MODEL", "m")
-    monkeypatch.setenv("LLM_MIN_INTERVAL_S", "no-numero")
+    monkeypatch.setenv("LLM_MIN_INTERVAL_S", "not-a-number")
     with pytest.raises(SystemExit) as exc:
-        l2main(["objetivo", "--audit", str(tmp_path / "a.jsonl")])
+        l2main(["goal", "--audit", str(tmp_path / "a.jsonl")])
     assert exc.value.code == 2
 
 
 def test_actor_source_queda_en_el_audit(tmp_path, monkeypatch):
-    """B-6: la cadena de identidad deja el ORIGEN en el audit — lo
-    auto-declarado (NOC_ACTOR) es distinguible de lo autenticado (kernel)."""
+    """B-6: the identity chain leaves the SOURCE in the audit —
+    self-declared (NOC_ACTOR) is distinguishable from authenticated (kernel)."""
     from l2agent.main import main as l2main
-    monkeypatch.setenv("NOC_ACTOR", "intruso")
+    monkeypatch.setenv("NOC_ACTOR", "intruder")
     monkeypatch.delenv("LLM_MIN_INTERVAL_S", raising=False)
     log = tmp_path / "audit.jsonl"
-    l2main(["hola", "--audit", str(log)], model=FakeModel([]),
+    l2main(["hello", "--audit", str(log)], model=FakeModel([]),
            client=FakeClient())
     records = [json.loads(x) for x in
                log.read_text(encoding="utf-8").splitlines()]
     record = next(r for r in records if r["action"] == "route")
-    assert record["actor"] == "intruso"
+    assert record["actor"] == "intruder"
     assert record["detail"]["actor_source"] == "env"
 
 
 def test_estado_reporta_muestra_cuando_trunca(tmp_path):
-    """B-8: si el fetch llegó al limit, el conteo se reporta como muestra
-    ('100+'), no como total exacto (antes: sub-reacción a incidentes)."""
+    """B-8: if the fetch reached the limit, the count is reported as a sample
+    ('100+'), not as an exact total (before: under-reaction to incidents)."""
     from agent.router import route
 
     class Big:
@@ -303,12 +303,12 @@ def test_estado_reporta_muestra_cuando_trunca(tmp_path):
     level, text = route("estado", Big(), actor="ana", channel="lab",
                         audit_path=str(tmp_path / "a.jsonl"))
     assert level == "L0"
-    assert "hosts: 100+" in text and "problemas activos: 100+" in text
+    assert "hosts: 100+" in text and "active problems: 100+" in text
 
 
 def test_l1_empates_van_a_estado(tmp_path):
-    """A-4: consultas ambiguas (familia ack y estado a la vez) resuelven
-    por regla declarada hacia el resumen de estado, no por orden de tabla."""
+    """A-4: ambiguous queries (ack and status family at once) resolve by
+    declared rule toward the status summary, not by table order."""
     from agent.router import route
     log = str(tmp_path / "a.jsonl")
     for q in ("estado de los problemas", "problemas del estado",
@@ -316,11 +316,11 @@ def test_l1_empates_van_a_estado(tmp_path):
         level, text = route(q, FakeClient(), actor="ana", channel="lab",
                             audit_path=log)
         assert level == "L1"
-        assert "Zabbix" in text, f"{q!r} debe ir a handle_estado, fue: {text}"
+        assert "Zabbix" in text, f"{q!r} must go to handle_estado, got: {text}"
 
 
 def test_route_propaga_role_y_on_denied(tmp_path, monkeypatch):
-    """B-9: route() expone role/on_denied y los llega a handle_l2."""
+    """B-9: route() exposes role/on_denied and passes them to handle_l2."""
     import agent.router as r
     seen = {}
     real = r.handle_l2
@@ -330,7 +330,7 @@ def test_route_propaga_role_y_on_denied(tmp_path, monkeypatch):
         return "ok"
 
     monkeypatch.setattr(r, "handle_l2", spy)
-    level, _ = route("explica la causa raiz de todo", FakeClient(),
+    level, _ = route("explain the root cause of everything", FakeClient(),
                      actor="ana", channel="lab", role="technician",
                      on_denied=lambda *_: None,
                      audit_path=str(tmp_path / "a.jsonl"))
@@ -339,19 +339,19 @@ def test_route_propaga_role_y_on_denied(tmp_path, monkeypatch):
 
 
 def test_min_interval_malo_igual_deja_traza(tmp_path, monkeypatch):
-    """B-5+B-10: el fallo de configuración también es decisión registrada."""
+    """B-5+B-10: a configuration failure is also a recorded decision."""
     from l2agent.main import main as l2main
     monkeypatch.setenv("LLM_MODEL", "m")
-    monkeypatch.setenv("LLM_MIN_INTERVAL_S", "no-numero")
+    monkeypatch.setenv("LLM_MIN_INTERVAL_S", "not-a-number")
     log = tmp_path / "audit.jsonl"
     with pytest.raises(SystemExit) as exc:
-        l2main(["objetivo", "--audit", str(log)])
+        l2main(["goal", "--audit", str(log)])
     assert exc.value.code == 2
     assert '"route"' in log.read_text(encoding="utf-8")
 
 
 def test_identidad_parcial_o_vacia_tambien_es_typeerror():
-    """B-7: ni actor sin channel ni cadena vacía fabrican identidad."""
+    """B-7: neither actor without channel nor empty string fabricate identity."""
     from agent.router import route
     with pytest.raises(TypeError):
         route("estado", FakeClient(), actor="ana")

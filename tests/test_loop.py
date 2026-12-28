@@ -1,4 +1,4 @@
-"""Loop tests: workflow con modelo fake y cliente fake. Cero tokens, cero red."""
+"""Loop tests: workflow with fake model and fake client. Zero tokens, zero network."""
 
 import json
 
@@ -6,7 +6,7 @@ from l2agent.loop import MAX_ITERS, run_loop
 
 
 class FakeModel:
-    """Modelo de juguete: devuelve pasos guionados según la historia."""
+    """Toy model: returns scripted steps according to history."""
 
     def __init__(self, steps):
         self.steps = steps
@@ -33,32 +33,32 @@ def test_camino_feliz_pregunta_accion_respuesta(tmp_path):
     log = tmp_path / "audit.jsonl"
     model = FakeModel(
         [
-            {"thought": "Hay que ver problemas activos",
+            {"thought": "Need to see active problems",
              "action": {"tool": "problem_active_get", "args": {}}},
-            {"thought": "Ya tengo datos", "answer": "Hay 2 problemas activos."},
+            {"thought": "I have data", "answer": "There are 2 active problems."},
         ]
     )
-    fake = FakeMCP(payload=[{"name": "CPU alta"}, {"name": "Disco lleno"}])
-    out = run_loop("¿hay alertas?", model=model, client=fake, audit_path=log)
-    assert out == "Hay 2 problemas activos."
+    fake = FakeMCP(payload=[{"name": "High CPU"}, {"name": "Disk full"}])
+    out = run_loop("any alerts?", model=model, client=fake, audit_path=log)
+    assert out == "There are 2 active problems."
     assert fake.calls == [("problem_active_get", {})]
-    assert log.exists()  # la corrida dejó traza
+    assert log.exists()  # the run left a trace
 
 
 def test_tool_denegada_no_llega_al_cliente(tmp_path):
     log = tmp_path / "audit.jsonl"
     model = FakeModel(
         [
-            {"thought": "Voy a crear un host",
+            {"thought": "I am going to create a host",
              "action": {"tool": "host_create", "args": {"host": "x"}}},
-            {"thought": "No puedo", "answer": "Crear hosts no está permitido."},
+            {"thought": "I can't", "answer": "Creating hosts is not allowed."},
         ]
     )
-    fake = FakeMCP(payload="nunca debería verse")
-    out = run_loop("creá un host", model=model, client=fake, audit_path=log)
-    assert out == "Crear hosts no está permitido."
-    assert fake.calls == []  # frenado antes de la frontera
-    assert "denegado" in log.read_text(encoding="utf-8")
+    fake = FakeMCP(payload="should never be seen")
+    out = run_loop("create a host", model=model, client=fake, audit_path=log)
+    assert out == "Creating hosts is not allowed."
+    assert fake.calls == []  # stopped before the boundary
+    assert "denied" in log.read_text(encoding="utf-8")
 
 
 def test_error_de_transporte_llega_como_texto_al_modelo(tmp_path):
@@ -69,14 +69,14 @@ def test_error_de_transporte_llega_como_texto_al_modelo(tmp_path):
         def decide(self, goal, history):
             if history:
                 visto["obs"] = history[-1]["observation"]
-                return {"thought": "falló", "answer": "El hub no responde."}
+                return {"thought": "failed", "answer": "The hub is not responding."}
             return self.steps[0]
 
-    model = Espia([{"thought": "consulto",
+    model = Espia([{"thought": "checking",
                     "action": {"tool": "problem_active_get", "args": {}}}])
-    fake = FakeMCP(error=RuntimeError("hub caído"))
-    out = run_loop("¿hay alertas?", model=model, client=fake, audit_path=log)
-    assert out == "El hub no responde."
+    fake = FakeMCP(error=RuntimeError("hub down"))
+    out = run_loop("any alerts?", model=model, client=fake, audit_path=log)
+    assert out == "The hub is not responding."
     assert visto["obs"].startswith("error:")
 
 
@@ -85,36 +85,36 @@ def test_tope_de_iteraciones_corta(tmp_path):
 
     class Variado(FakeModel):
         def decide(self, goal, history):
-            # Acciones distintas cada vuelta: no hay repetición, solo tope.
-            return {"thought": "sigo",
+            # Different actions each turn: no repetition, only the cap.
+            return {"thought": "continuing",
                     "action": {"tool": "history_get",
                                "args": {"itemid": str(len(history))}}}
 
     model = Variado([])
     fake = FakeMCP(payload=[1, 2, 3])
-    out = run_loop("dame historia", model=model, client=fake,
+    out = run_loop("give me history", model=model, client=fake,
                    audit_path=log, max_iters=3)
-    assert "tope de 3 iteraciones" in out
+    assert "3 iteration cap" in out
     assert len(fake.calls) == 3
 
 
 def test_accion_repetida_corta_antes_del_tope(tmp_path):
     log = tmp_path / "audit.jsonl"
     model = FakeModel(
-        [{"thought": "otra vez", "action": {"tool": "history_get", "args": {}}}]
+        [{"thought": "again", "action": {"tool": "history_get", "args": {}}}]
     )
     fake = FakeMCP(payload=[1])
-    out = run_loop("dame historia", model=model, client=fake,
+    out = run_loop("give me history", model=model, client=fake,
                    audit_path=log, max_iters=MAX_ITERS)
-    assert "repiti" in out  # repitió la misma acción: posible loop
-    assert len(fake.calls) == 1  # cortó en la 2da, no consumió las 5
+    assert "repeating" in out  # repeated the same action: possible loop
+    assert len(fake.calls) == 1  # stopped on the 2nd, did not consume all 5
 
 
 def test_modelo_sin_decision_corta(tmp_path):
     log = tmp_path / "audit.jsonl"
-    model = FakeModel([{"thought": "no sé"}])
-    out = run_loop("hola", model=model, client=FakeMCP(), audit_path=log)
-    assert "sin decisión" in out
+    model = FakeModel([{"thought": "I don't know"}])
+    out = run_loop("hello", model=model, client=FakeMCP(), audit_path=log)
+    assert "without a decision" in out
 
 
 def test_loop_inicializa_sesion_si_el_cliente_sabe(tmp_path):
@@ -127,13 +127,13 @@ def test_loop_inicializa_sesion_si_el_cliente_sabe(tmp_path):
 
         def initialize(self):
             self.inits += 1
-            return "sesion-lab"
+            return "lab-session"
 
-    model = FakeModel([{"thought": "listo", "answer": "nada activo."}])
+    model = FakeModel([{"thought": "ready", "answer": "nothing active."}])
     fake = ConSesion()
-    out = run_loop("¿hay alertas?", model=model, client=fake, audit_path=log)
-    assert out == "nada activo."
-    assert fake.inits == 1  # handshake una sola vez, antes del loop
+    out = run_loop("any alerts?", model=model, client=fake, audit_path=log)
+    assert out == "nothing active."
+    assert fake.inits == 1  # handshake once, before the loop
 
 
 def test_respuesta_final_registra_usage_del_modelo(tmp_path):
@@ -142,8 +142,8 @@ def test_respuesta_final_registra_usage_del_modelo(tmp_path):
     class ConUsage(FakeModel):
         usage_total = {"prompt_tokens": 10, "completion_tokens": 5}
 
-    model = ConUsage([{"thought": "listo", "answer": "ok"}])
-    run_loop("hola", model=model, client=FakeMCP(), audit_path=log)
+    model = ConUsage([{"thought": "ready", "answer": "ok"}])
+    run_loop("hello", model=model, client=FakeMCP(), audit_path=log)
     records = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines()]
-    final = [r for r in records if r["action"] == "respuesta_final"][0]
+    final = [r for r in records if r["action"] == "final_response"][0]
     assert final["detail"]["usage"] == {"prompt_tokens": 10, "completion_tokens": 5}

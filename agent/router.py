@@ -1,9 +1,9 @@
-"""Router L0/L1/L2 segun doctrina de costos (docs/architecture.md).
+"""L0/L1/L2 router per cost doctrine (docs/architecture.md).
 
-L0: reglas exactas (0 tokens) -> handlers directos.
-L1: clasificador por keywords simple -> MISMO handler de L0.
-L2: agente local l2agent (loop + catálogo curado); sin LLM_MODEL configurado
-    avisa en vez de romper.
+L0: exact rules (0 tokens) -> direct handlers.
+L1: simple keyword classifier -> SAME L0 handler.
+L2: local l2agent (loop + curated catalog); without LLM_MODEL configured
+    it warns instead of breaking.
 """
 
 from __future__ import annotations
@@ -26,13 +26,13 @@ class ZabbixReader(Protocol):
 
 
 L2_NO_MODEL = (
-    "L2 necesita un cerebro: definí LLM_MODEL (y opcionalmente LLM_BASE_URL) "
-    "y reintentá. Sin modelo no hay agente, solo stub."
+    "L2 needs a brain: set LLM_MODEL (and optionally LLM_BASE_URL) "
+    "and retry. Without a model there is no agent, only a stub."
 )
 
 
 def _count(items: list, limit: int) -> str:
-    """Si el fetch llegó al limit, el número es una MUESTRA, no el total."""
+    """If the fetch reached the limit, the number is a SAMPLE, not the total."""
     return f"{len(items)}+" if len(items) >= limit else str(len(items))
 
 
@@ -42,18 +42,18 @@ def handle_estado(client: ZabbixReader) -> str:
     hosts = client.get_hosts(limit=100)
     return (
         f"Zabbix {version} | hosts: {_count(hosts, 100)} | "
-        f"problemas activos: {_count(problems, 100)}"
+        f"active problems: {_count(problems, 100)}"
     )
 
 
 def handle_ack(client: ZabbixReader) -> str:
     problems = client.get_problems(limit=5)
     if not problems:
-        return "Sin problemas activos para hacer ack."
+        return "No active problems to ack."
     names = "; ".join(p.get("name", "?") for p in problems[:5])
     return (
-        f"Hay {_count(problems, 5)} problema(s) reciente(s). "
-        f"ACK manual requerido via Zabbix UI. Ej: {names}"
+        f"There are {_count(problems, 5)} recent problem(s). "
+        f"Manual ACK required via Zabbix UI. E.g.: {names}"
     )
 
 
@@ -68,17 +68,18 @@ def handle_l2(
     actor: str = "",
     channel: str = "",
 ) -> str:
-    """L2 real: el objetivo corre por el loop con el catálogo curado.
+    """Real L2: the goal runs through the loop with the curated catalog.
 
-    Sin inyección (producción/CLI): modelo y cliente salen del env. Sin
-    LLM_MODEL no se rompe: avisa qué falta. En tests se inyectan fakes.
-    `actor`/`channel` son la identidad real del origen (arquitectura §7):
-    llegan hasta run_loop y quedan en cada registro de audit. Son
-    obligatorios: fabricar identidad por default falsea el audit (B-7).
+    Without injection (production/CLI): model and client come from env.
+    Without LLM_MODEL it does not break: it says what is missing. In tests
+    fakes are injected. `actor`/`channel` are the real origin identity
+    (architecture §7): they reach run_loop and stay in every audit record.
+    They are mandatory: fabricating an identity by default falsifies the
+    audit (B-7).
     """
     if not actor or not channel:
-        raise TypeError("actor y channel son obligatorios: la identidad "
-                        "viene del canal autenticado, nunca de un default")
+        raise TypeError("actor and channel are required: identity comes from "
+                        "the authenticated channel, never from a default")
     log_decision(
         audit_path, actor=actor, action="route", channel=channel,
         result="L2",
@@ -95,22 +96,23 @@ def handle_l2(
         audit_path=audit_path, on_denied=on_denied,
     )
 
+
 Handler = Callable[[ZabbixReader], str]
 
-# L0: comandos exactos (normalizados: strip + lower).
+# L0: exact commands (normalized: strip + lower).
 L0_EXACT: dict[str, Handler] = {
     "estado": handle_estado,
     "ack": handle_ack,
 }
 
-# L1: palabras clave -> handler L0 (mismo handler, sin LLM). La coincidencia
-# es por PALABRA COMPLETA sin tildes ("versión" matchea "version"), nunca por
-# subcadena: "backup" no trae "ack" ni "estación" trae "estado".
+# L1: keywords -> L0 handler (same handler, no LLM). Matching is by WHOLE
+# WORD without accents (accented variants normalize and match), never by
+# substring: "backup" does not contain "ack" nor "station" contain "estado".
 _ACENTOS = str.maketrans("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunAEIOUUN")
 
 
 def _words(text: str) -> set[str]:
-    """Palabras en minúscula, sin tildes ni puntuación."""
+    """Lowercase words, without accents or punctuation."""
     limpio = text.translate(_ACENTOS).lower()
     return set(re.findall(r"[a-z0-9]+", limpio))
 
@@ -121,8 +123,8 @@ L1_KEYWORDS: list[tuple[frozenset[str], Handler]] = [
                 "host", "hosts", "salud"}), handle_estado),
 ]
 
-# Consultas de estado que no nombran la palabra "estado":
-# "¿cómo está el zabbix?", "cómo están los servers".
+# Status queries that do not name the word "estado":
+# "how is zabbix doing?", "how are the servers doing?".
 _ESTADO_RE = re.compile(r"\bcomo esta(?:s|n)?\b")
 
 
@@ -134,9 +136,9 @@ def classify_l1(text: str) -> Handler | None:
     words = _words(text)
     matches = [(k, h) for k, h in L1_KEYWORDS if words & k]
     if matches:
-        # Empate entre familias ("estado de los problemas" matchea las dos):
-        # prioridad DECLARADA hacia el resumen de estado — la respuesta
-        # genérica segura; la guía de ACK es instruccional (A-4).
+        # Tie between families ("status of the problems" matches both):
+        # DECLARED priority toward the status summary — the safe generic
+        # answer; the ACK guide is instructional (A-4).
         for _keywords, handler in matches:
             if handler is handle_estado:
                 return handler
@@ -150,17 +152,16 @@ def route(text: str, client: ZabbixReader,
           actor: str = "", channel: str = "",
           role: str = "operator", on_denied: DeniedHook = None,
           audit_path: str = "audit.jsonl") -> tuple[str, str]:
-    """Devuelve (nivel, respuesta). Niveles: L0 | L1 | L2.
+    """Return (level, answer). Levels: L0 | L1 | L2.
 
-    `actor`/`channel` identifican al origen real (usuario de canal) y se
-    propagan al audit. Cada decisión de routing queda registrada con su
-    nivel (arquitectura §5 → informe mensual de distribución por nivel);
-    la decisión L2 la registra `handle_l2` (así cubre también a los
-    llamadores directos).
+    `actor`/`channel` identify the real origin (channel user) and are
+    propagated to the audit. Every routing decision is recorded with its
+    level (architecture §5 -> monthly level distribution report); the L2
+    decision is recorded by `handle_l2` (so it also covers direct callers).
     """
     if not actor or not channel:
-        raise TypeError("actor y channel son obligatorios: la identidad "
-                        "viene del canal autenticado, nunca de un default")
+        raise TypeError("actor and channel are required: identity comes from "
+                        "the authenticated channel, never from a default")
     handler = route_l0(text)
     if handler is not None:
         _log_route(audit_path, actor, channel, "L0", handler.__name__, text)

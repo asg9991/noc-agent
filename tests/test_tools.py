@@ -1,7 +1,8 @@
-"""Tools tests: superficie angosta del L2, sin red.
+"""Tools tests: narrow L2 surface, no network.
 
-El gate de escritura se prueba contra el MCPClient real sin transporte:
-el PermissionError salta antes de tocar la red. El resto usa cliente fake.
+The write gate is tested against the real MCPClient without transport:
+PermissionError fires before touching the network. The rest uses a fake
+client.
 """
 
 import json
@@ -28,13 +29,13 @@ class FakeMCP:
 def test_list_available_respeta_roles():
     ops = list_available("operator")
     assert "problem_active_get" in ops
-    assert "report_generate" not in ops  # esa es de technician
+    assert "report_generate" not in ops  # that one is technician
     techs = list_available("technician")
     assert "report_generate" in techs
 
 
 def test_run_frena_write_antes_de_la_red():
-    client = MCPClient(bearer="fake-sin-red")  # gate salta antes de transport
+    client = MCPClient(bearer="fake-no-network")  # gate fires before transport
     with pytest.raises(PermissionError):
         run(client, "host_create", {"host": "x"})
     with pytest.raises(PermissionError):
@@ -46,7 +47,7 @@ def test_run_trunca_listas_largas_y_avisa():
     out = run(fake, "history_get", {"hostid": "1"}, limit=10)
     primera, aviso = out.split("\n")
     assert len(json.loads(primera)) == 10
-    assert "90 más" in aviso
+    assert "90 more" in aviso
 
 
 def test_run_respeta_limite_por_defecto():
@@ -57,10 +58,10 @@ def test_run_respeta_limite_por_defecto():
 
 
 def test_run_normaliza_error_de_transporte_a_texto():
-    fake = FakeMCP(error=RuntimeError("hub caído"))
+    fake = FakeMCP(error=RuntimeError("hub down"))
     out = run(fake, "problem_active_get", {})
     assert out.startswith("error:")
-    assert "hub caído" in out
+    assert "hub down" in out
 
 
 def test_run_deja_pasar_resultado_chico_intacto():
@@ -76,4 +77,4 @@ def test_run_marca_el_truncado_por_caracteres():
     fake = FakeMCP(payload="x" * (MAX_CHARS + 1000))
     out = run(fake, "history_get", {})
     assert out.splitlines()[0] == "x" * MAX_CHARS
-    assert "1000 caracteres afuera" in out  # nunca truncado en silencio
+    assert "1000 characters left out" in out  # never truncated silently

@@ -1,12 +1,12 @@
-"""Backup + restore del estado del agente (P14).
+"""Backup + restore of agent state (P14).
 
-El estado (audit.jsonl, watch.db, outbox+cooldown) contiene datos del
-cliente en claro y no tenía backup. Sigue el esquema de backups de ops
-(`~/projects/ops/scripts/engram-backup.sh`): snapshot WAL-safe, cifrado
-age/openssl con passphrase desde env, staging local con rotación, y upload
-al offsite vía google-agent CLI. En lab el offsite se simula con
---dry-run/--output; el camino de prod queda allanado sin pretender estar
-probado. Verificación de P14: backup + restore probados de punta a punta.
+State (audit.jsonl, watch.db, outbox+cooldown) contains plaintext client
+data and had no backup. Follows the ops backup scheme
+(`~/projects/ops/scripts/engram-backup.sh`): WAL-safe snapshot, age/openssl
+encryption with passphrase from env, local staging with rotation, and
+offsite upload via google-agent CLI. In lab offsite is simulated with
+--dry-run/--output; the prod path is paved without pretending to be tested.
+P14 verification: backup + restore tested end to end.
 """
 
 from __future__ import annotations
@@ -33,14 +33,14 @@ def _run(tmp_path, *args: str, env: dict | None = None) -> subprocess.CompletedP
 
 
 def _mk_state(state: Path) -> dict[str, str]:
-    """Estado de lab realista: audit + outbox JSONL, cooldown y watch.db."""
+    """Realistic lab state: audit + outbox JSONL, cooldown and watch.db."""
     state.mkdir(parents=True, exist_ok=True)
     (state / "audit.jsonl").write_text(
         '{"ts": "2026-11-09T00:00:00+00:00", "actor": "ana", '
         '"action": "route", "channel": "lab", "result": "L0", "detail": {}}\n',
         encoding="utf-8")
     (state / "outbox.jsonl").write_text(
-        '{"ts": 1762000000.0, "kind": "alarma", "eventid": "e1"}\n',
+        '{"ts": 1762000000.0, "kind": "alarm", "eventid": "e1"}\n',
         encoding="utf-8")
     (state / "outbox.jsonl.cooldown.json").write_text('{"e1": 1762000000.0}',
                                                      encoding="utf-8")
@@ -63,10 +63,10 @@ def _db_rows(state: Path) -> list[tuple]:
 
 
 def test_backup_y_restore_de_punta_a_punta(tmp_path):
-    state = tmp_path / "estado"
+    state = tmp_path / "state"
     hashes = _mk_state(state)
     staging = tmp_path / "staging"
-    salida = tmp_path / "offsite-simulado"
+    salida = tmp_path / "simulated-offsite"
 
     r = _run(tmp_path, "--state-dir", str(state), "--dry-run",
              "--output", str(salida), "--keep", "3")
@@ -74,9 +74,9 @@ def test_backup_y_restore_de_punta_a_punta(tmp_path):
     artefactos = list(salida.iterdir())
     assert len(artefactos) == 1 and artefactos[0].name.startswith(
         "noc-agent-estado-")
-    assert artefactos[0].name.endswith(".tar.gz")  # sin passphrase: plano
+    assert artefactos[0].name.endswith(".tar.gz")  # no passphrase: plain
 
-    # desastre: se pierde el estado
+    # disaster: state is lost
     for p in list(state.iterdir()):
         p.unlink()
     r = _run(tmp_path, "--restore", str(artefactos[0]), "--state-dir", str(state))
@@ -88,25 +88,25 @@ def test_backup_y_restore_de_punta_a_punta(tmp_path):
 
 
 def test_restore_se_niega_a_pisar_sin_force(tmp_path):
-    state = tmp_path / "estado"
+    state = tmp_path / "state"
     _mk_state(state)
-    out = tmp_path / "salida"
+    out = tmp_path / "output"
     _run(tmp_path, "--state-dir", str(state), "--dry-run", "--output", str(out))
     arch = list(out.iterdir())[0]
-    (state / "audit.jsonl").write_text('{"ts": "posterior"}\n', encoding="utf-8")
+    (state / "audit.jsonl").write_text('{"ts": "later"}\n', encoding="utf-8")
 
     r = _run(tmp_path, "--restore", str(arch), "--state-dir", str(state))
     assert r.returncode != 0
     assert "force" in (r.stdout + r.stderr).lower()
-    assert "posterior" in (state / "audit.jsonl").read_text(encoding="utf-8")
+    assert "later" in (state / "audit.jsonl").read_text(encoding="utf-8")
 
     r = _run(tmp_path, "--restore", str(arch), "--state-dir", str(state), "--force")
     assert r.returncode == 0, r.stderr
-    assert "posterior" not in (state / "audit.jsonl").read_text(encoding="utf-8")
+    assert "later" not in (state / "audit.jsonl").read_text(encoding="utf-8")
 
 
 def test_rotacion_conserva_keep(tmp_path):
-    state = tmp_path / "estado"
+    state = tmp_path / "state"
     _mk_state(state)
     staging = tmp_path / "staging"
     env = {"NOC_BACKUP_DIR": str(staging)}
@@ -118,12 +118,12 @@ def test_rotacion_conserva_keep(tmp_path):
 
 
 def test_restore_verifica_checksums_del_manifest(tmp_path):
-    state = tmp_path / "estado"
+    state = tmp_path / "state"
     _mk_state(state)
-    out = tmp_path / "salida"
+    out = tmp_path / "output"
     _run(tmp_path, "--state-dir", str(state), "--dry-run", "--output", str(out))
     arch = list(out.iterdir())[0]
-    # tamper: reemplazar el contenido del audit dentro del tar
+    # tamper: replace the audit content inside the tar
     import tarfile
     import io
     data = tmp_path / "tamper.tar.gz"
@@ -131,7 +131,7 @@ def test_restore_verifica_checksums_del_manifest(tmp_path):
         for m in src.getmembers():
             payload = src.extractfile(m).read()
             if m.name.endswith("audit.jsonl"):
-                payload = b'{"ts": "falsificado"}\n'
+                payload = b'{"ts": "tampered"}\n'
             m.size = len(payload)
             dst.addfile(m, io.BytesIO(payload))
     for p in list(state.iterdir()):
@@ -143,18 +143,18 @@ def test_restore_verifica_checksums_del_manifest(tmp_path):
 
 @pytest.mark.skipif(shutil.which("age") is None
                     or shutil.which("script") is None,
-                    reason="requiere age + script(1) para cifrado no interactivo")
+                    reason="requires age + script(1) for non-interactive encryption")
 def test_cifrado_con_passphrase_roundtrip(tmp_path):
-    state = tmp_path / "estado"
+    state = tmp_path / "state"
     hashes = _mk_state(state)
-    out = tmp_path / "salida"
-    env = {"NOC_BACKUP_PASSPHRASE": "pass-de-test"}
+    out = tmp_path / "output"
+    env = {"NOC_BACKUP_PASSPHRASE": "test-pass"}
     r = _run(tmp_path, "--state-dir", str(state), "--dry-run", "--output", str(out),
              env=env)
     assert r.returncode == 0, r.stderr
     arch = list(out.iterdir())[0]
     assert arch.name.endswith(".age")
-    # el artefacto cifrado no contiene el estado en claro
+    # the encrypted artifact does not contain plaintext state
     assert b"server-sim-03" not in arch.read_bytes()
 
     for p in list(state.iterdir()):
@@ -167,9 +167,9 @@ def test_cifrado_con_passphrase_roundtrip(tmp_path):
 
 
 def test_uploader_exige_cifrado(tmp_path):
-    """El camino de prod (offsite real) no acepta estado en claro."""
-    state = tmp_path / "estado"
+    """The prod path (real offsite) does not accept plaintext state."""
+    state = tmp_path / "state"
     _mk_state(state)
-    r = _run(tmp_path, "--state-dir", str(state))  # sin --dry-run, sin passphrase
+    r = _run(tmp_path, "--state-dir", str(state))  # no --dry-run, no passphrase
     assert r.returncode != 0
-    assert "cifrad" in (r.stdout + r.stderr).lower()
+    assert "encrypt" in (r.stdout + r.stderr).lower()

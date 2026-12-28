@@ -1,17 +1,19 @@
-"""Taxonomía de errores del L2: credencial vencida vs transitorio vs resto.
+"""L2 error taxonomy: expired credential vs transient vs everything else.
 
-La idea en una frase: un 401 nunca se arregla reintentando (la credencial
-sigue vencida), un timeout a veces sí. Si el agente no distingue, o bien
-reintenta lo inútil, o bien no grita cuando hay que rotar un token.
+The idea in one sentence: a 401 is never fixed by retrying (the credential
+is still expired), a timeout sometimes is. If the agent cannot tell the
+difference, it either retries uselessly or fails to cry out when a token
+must be rotated.
 
-Reglas, en orden:
+Rules, in order:
 
-1. Código HTTP manda: 401/403 = credencial, 429/5xx = transitorio.
-2. Si no hay código (excepción plana), se buscan huellas en el texto.
-3. Si no hay huellas, es "unknown": no se inventa (anti-alucinación
-   también vale para errores).
+1. HTTP code rules: 401/403 = credential, 429/5xx = transient.
+2. If there is no code (plain exception), look for fingerprints in the text.
+3. If there are no fingerprints, it is "unknown": nothing is invented
+   (anti-hallucination also applies to errors).
 
-Pura y sin red: entra excepción o texto, sale un string. Testeable con fakes.
+Pure and network-free: an exception or text goes in, a string comes out.
+Testable with fakes.
 """
 
 from __future__ import annotations
@@ -48,13 +50,13 @@ TRANSIENT_HINTS = (
     "broken pipe",
 )
 
-# Códigos como TOKEN completo: "build 4014" no es un 401 ni "5000" un 500.
+# Codes as WHOLE TOKENS: "build 4014" is not a 401 nor "5000" a 500.
 _AUTH_CODE_RE = re.compile(r"\b(?:401|403)\b")
 _TRANSIENT_CODE_RE = re.compile(r"\b(?:429|50[0234])\b")
 
 
 def classify(exc: BaseException | str) -> str:
-    """Clasifica un fallo: 'auth' | 'transient' | 'unknown'."""
+    """Classify a failure: 'auth' | 'transient' | 'unknown'."""
     status = getattr(getattr(exc, "response", None), "status_code", None)
     if status in (401, 403):
         return AUTH
@@ -71,5 +73,5 @@ def classify(exc: BaseException | str) -> str:
 
 
 def result_for(kind: str) -> str:
-    """Mapea clase a resultado de audit: error_auth | error_transient | error."""
+    """Map class to audit result: error_auth | error_transient | error."""
     return {"auth": "error_auth", "transient": "error_transient"}.get(kind, "error")

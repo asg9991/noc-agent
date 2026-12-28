@@ -1,1 +1,1 @@
-"""Agente local L2: loop + manos + reglas + auditoría (docs/architecture.md §5)."""
+"""Local L2 agent: loop + hands + rules + audit (docs/architecture.md §5)."""

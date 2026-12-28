@@ -1,4 +1,4 @@
-"""Wrapper minimo sobre Zabbix JSON-RPC (solo lectura en este esqueleto)."""
+"""Minimal wrapper over Zabbix JSON-RPC (read-only in this skeleton)."""
 
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ class ZabbixClient:
         self._auth: str | None = None
 
     def _headers(self) -> dict[str, str]:
-        # Zabbix >= 7 rechaza el campo "auth" top-level: tanto el API token
-        # como la sesion de user.login viajan como Bearer header.
+        # Zabbix >= 7 rejects the top-level "auth" field: both the API token
+        # and the user.login session travel as a Bearer header.
         headers = {"Content-Type": "application/json"}
         bearer = self.token or self._auth
         if bearer:

@@ -1,4 +1,4 @@
-"""CLI read-only contra el LAB: python -m agent.cli problemas | estado."""
+"""Read-only CLI against the LAB: python -m agent.cli problemas | estado."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ def build_client(settings: Settings) -> ZabbixClient:
 def cmd_problemas(client: ZabbixClient, limit: int = 20) -> str:
     problems = client.get_problems(limit=limit)
     if not problems:
-        return "Sin problemas activos."
-    lines = [f"Problemas activos: {len(problems)}"]
+        return "No active problems."
+    lines = [f"Active problems: {len(problems)}"]
     for p in problems:
         ts = datetime.fromtimestamp(
             int(p.get("clock", 0)), tz=timezone.utc
@@ -47,10 +47,10 @@ def cmd_ack(client: ZabbixClient) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="NOC agent CLI (read-only, lab)")
     sub = parser.add_subparsers(dest="command", required=True)
-    p_prob = sub.add_parser("problemas", help="Listar problemas activos")
+    p_prob = sub.add_parser("problemas", help="List active problems")
     p_prob.add_argument("--limit", type=int, default=20)
-    sub.add_parser("estado", help="Resumen de estado del lab")
-    sub.add_parser("ack", help="Guia de ack (no escribe, solo informa)")
+    sub.add_parser("estado", help="Lab status summary")
+    sub.add_parser("ack", help="Ack guide (read-only, informational only)")
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()

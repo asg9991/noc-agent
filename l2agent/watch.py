@@ -1,14 +1,14 @@
-"""Barrido proactivo del L2: baseline en SQLite, taxonomía, heartbeat.
+"""Proactive L2 sweep: SQLite baseline, taxonomy, heartbeat.
 
-Cero tokens: habla directo al hub (sin LLM). El LLM entra después, solo
-si hay novedad (barato primero, runbook §9). Conceptos:
+Zero tokens: it talks directly to the hub (no LLM). The LLM enters later,
+only on novelty (cheap first, runbook §9). Concepts:
 
-- Estado: cada barrido deja huella en DB; la novedad se define CONTRA
-  la huella, no contra el barrido anterior en memoria.
-- Histéresis: una sola ausencia no es recuperación (flapping del
-  simulador/red); hacen falta ausencias seguidas para declarar RECUPERADO.
-- Heartbeat: cada barrido firma la hora; si nadie firma hace mucho, el
-  problema es el vigilante (dead-man switch).
+- State: each sweep leaves a trace in the DB; novelty is defined AGAINST
+  the trace, not against the previous sweep in memory.
+- Hysteresis: a single absence is not a recovery (simulator/network
+  flapping); consecutive absences are required to declare RECOVERED.
+- Heartbeat: each sweep signs the time; if nobody signs for a long time,
+  the problem is the watcher (dead-man switch).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ class SweepClient(Protocol):
     def call_tool(self, name: str, args: dict[str, Any] | None = ...) -> Any: ...
 
 
-RECOVER_AFTER_MISSING = 2  # ausencias seguidas para declarar recuperado
+RECOVER_AFTER_MISSING = 2  # consecutive absences to declare recovered
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sweeps (
@@ -57,18 +57,18 @@ def _db(path: str | Path) -> sqlite3.Connection:
 
 
 def _problem_list(result: Any) -> list[dict[str, Any]]:
-    """Normaliza un tools/call a la lista de problemas.
+    """Normalize a tools/call into the list of problems.
 
-    Acepta la forma real del hub (envelope MCP: content[0].text con guarda
-    [System: ...] y payload {"problems": [...]} o lista) y la lista plana
-    de los fakes. Un error de tool o una forma irreconocida NO se tragan:
-    un barrido que no entendió la respuesta jamás declara "sin problemas"
-    (ese vacío silencioso era el bug P1 del backlog).
+    Accepts the hub's real shape (MCP envelope: content[0].text with a
+    [System: ...] guard and payload {"problems": [...]} or a list) and the
+    flat list from fakes. A tool error or unrecognized shape is NOT swallowed:
+    a sweep that did not understand the response never declares "no problems"
+    (that silent empty was bug P1 in the backlog).
     """
     if isinstance(result, list):
         return [p for p in result if isinstance(p, dict)]
     if not isinstance(result, dict):
-        raise ValueError(f"resultado de tool inesperado: {type(result).__name__}")
+        raise ValueError(f"unexpected tool result: {type(result).__name__}")
     if result.get("isError"):
         raise RuntimeError(f"hub tool error: {str(result)[:200]}")
     problems = result.get("problems")
@@ -90,17 +90,17 @@ def _problem_list(result: Any) -> list[dict[str, Any]]:
     try:
         data = json.loads(payload)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"texto de tool no parsea JSON: {text[:120]!r}") from exc
+        raise ValueError(f"tool text does not parse as JSON: {text[:120]!r}") from exc
     if isinstance(data, list):
         return [p for p in data if isinstance(p, dict)]
     if isinstance(data, dict) and isinstance(data.get("problems"), list):
         return [p for p in data["problems"] if isinstance(p, dict)]
-    raise ValueError(f"forma de payload no reconocida: {payload[:120]!r}")
+    raise ValueError(f"unrecognized payload shape: {payload[:120]!r}")
 
 
 def sweep(client: SweepClient, db_path: str | Path,
           now: float | None = None) -> dict[str, Any]:
-    """Un barrido: snapshot del hub, clasifica contra baseline, firma."""
+    """One sweep: hub snapshot, classify against baseline, sign."""
     ts = time.time() if now is None else now
     problems = _problem_list(client.call_tool("problem_active_get", {}))
     current = {}
@@ -133,8 +133,8 @@ def sweep(client: SweepClient, db_path: str | Path,
                     (ts, str(p.get("host", "")),
                      str(p.get("severity", "")), eid),
                 )
-                # Reaparecido tras recuperado = NUEVO (re-alarma); si nunca
-                # se fue, es RECURRENTE (aviso sin alarma).
+                # Reappeared after recovered = NEW (re-alarm); if it never
+                # left, it is RECURRENT (notice without alarm).
                 (new if row[0] == "inactive" else recurrent).append(
                     {"eventid": eid, "host": str(p.get("host", "")),
                      "severity": str(p.get("severity", ""))})
@@ -168,7 +168,7 @@ def sweep(client: SweepClient, db_path: str | Path,
 
 def is_alive(db_path: str | Path, max_age_s: float = 3600,
              now: float | None = None) -> bool:
-    """Dead-man switch: ¿firmó algún barrido dentro de la ventana?"""
+    """Dead-man switch: did any sweep sign within the window?"""
     ts = time.time() if now is None else now
     p = Path(db_path)
     if not p.exists():
@@ -183,55 +183,56 @@ def is_alive(db_path: str | Path, max_age_s: float = 3600,
 
 
 def main(argv: list[str] | None = None, *, client: SweepClient | None = None) -> int:
-    """CLI para cron/systemd: barre, informa novedad, sale con código."""
-    from agent.mcp_client import MCPClient  # import tardío: tests no lo piden
+    """CLI for cron/systemd: sweep, report novelty, exit with a code."""
+    from agent.mcp_client import MCPClient  # late import: tests do not need it
 
-    parser = argparse.ArgumentParser(description="Barrido watch del L2 (0 tokens)")
-    parser.add_argument("--db", default="watch.db", help="baseline SQLite")
+    parser = argparse.ArgumentParser(description="L2 watch sweep (0 tokens)")
+    parser.add_argument("--db", default="watch.db", help="SQLite baseline")
     parser.add_argument("--max-age", type=float, default=3600,
-                        help="ventana del heartbeat en segundos (solo chequeo)")
+                        help="heartbeat window in seconds (check only)")
     parser.add_argument("--check-alive", action="store_true",
-                        help="no barre: solo dice si el vigilante sigue vivo")
+                        help="do not sweep: only report whether the watcher is still alive")
     parser.add_argument("--notify", action="store_true",
-                        help="aplica compuertas de aviso al barrido (alarma/digest)")
+                        help="apply notification gates to the sweep (alarm/digest)")
     parser.add_argument("--outbox", default="outbox.jsonl",
-                        help="buzón de alarmas para el futuro adapter")
+                        help="alarm mailbox for the future adapter")
     parser.add_argument("--min-severity", default="High",
-                        help="severidad mínima que alarma (default High)")
+                        help="minimum severity that alarms (default High)")
     args = parser.parse_args(argv)
     if args.check_alive:
         vivo = is_alive(args.db, args.max_age)
-        print("vivo" if vivo else "MUERTO")
+        print("alive" if vivo else "DEAD")
         return 0 if vivo else 1
     if client is None:
         client = MCPClient()
     init = getattr(client, "initialize", None)
     if callable(init):
         try:
-            init()  # el hub exige handshake con sesión antes de tools/call
+            init()  # the hub requires a session handshake before tools/call
         except Exception as exc:
             result = result_for(classify(exc))
             if result == "error_auth":
-                print("corté con alarma: el hub rechazó la credencial en el "
-                      "handshake (401/403 o bearer inválido); rotá el token.")
+                print("stopped with alarm: the hub rejected the credential "
+                      "during the handshake (401/403 or invalid bearer); "
+                      "rotate the token.")
             else:
-                print(f"corté: no hay sesión con el hub ({result}): "
+                print(f"stopped: no session with the hub ({result}): "
                       f"{str(exc)[:200]}")
             return 1
     r = sweep(client, args.db)
-    print(f"nuevos={len(r['new'])} recurrentes={len(r['recurrent'])} "
-          f"recuperados={len(r['recovered'])} activos={r['active_count']}")
+    print(f"new={len(r['new'])} recurrent={len(r['recurrent'])} "
+          f"recovered={len(r['recovered'])} active={r['active_count']}")
     for p in r["new"]:
-        print(f"  NUEVO {p['eventid']} {p.get('host','')} {p.get('severity','')}")
+        print(f"  NEW {p['eventid']} {p.get('host','')} {p.get('severity','')}")
     for p in r["recovered"]:
-        print(f"  RECUPERADO {p['eventid']} {p.get('host','')}")
+        print(f"  RECOVERED {p['eventid']} {p.get('host','')}")
     if args.notify:
         from l2agent import notify as notify_mod
         d = notify_mod.decide(r, outbox_path=args.outbox,
                               min_severity=args.min_severity)
-        print(f"aviso: alarmas={len(d['alarms'])} digest={len(d['digest'])}")
+        print(f"notify: alarms={len(d['alarms'])} digest={len(d['digest'])}")
         for a in d["alarms"]:
-            print(f"  ALARMA {a['subject']}")
+            print(f"  ALARM {a['subject']}")
     return 0
 
 
