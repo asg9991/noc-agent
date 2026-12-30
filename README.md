@@ -17,7 +17,7 @@ Reference instance: mail-first.
 |---|---|
 | What it is | Additive conversational layer over Zabbix. Zabbix keeps detecting and notifying; the agent adds: Monitor → Notify → Understand → Assist → Act. |
 | What it is not | Not a monitoring replacement, not a fork of [zbx-in-docker](https://github.com/asg9991/zbx-in-docker). No compose files, templates or scripts are copied here. |
-| Relation to zbx-in-docker | [zbx-in-docker](https://github.com/asg9991/zbx-in-docker) is the data engine: local Zabbix lab, simulated data and the MCP hub the agent connects to. This repo is the consumer / orchestrator side. |
+| Relation to zbx-in-docker | [zbx-in-docker](https://github.com/asg9991/zbx-in-docker) is the data engine: the Zabbix stack, MCP hub and observability layer the agent connects to. This repo is the consumer / orchestrator side. |
 | Cost doctrine | L0 deterministic (0 tokens) → L1 classifier (~$0) → L2 agent (curated tools only). The cheapest level that resolves an interaction wins. |
 | Channels | Channel-agnostic adapters over one orchestrator vocabulary, plus n8n at the edge (transform only, never decides). Code agents (OpenCode / Claude Code / Codex) query the same MCP hub directly with their own token and role. |
 | Security | Layered: network → bearer token → OAuth 2.1; least privilege; explicit confirmation for writes; full audit trail. Read-only first. |
@@ -63,7 +63,7 @@ Reference instance: mail-first.
 
 ## Quickstart
 
-Read-only CLI against a Zabbix lab:
+Read-only CLI against a Zabbix instance:
 
 ```bash
 cp .env.example .env        # fill in operator values; never commit
@@ -86,7 +86,7 @@ python3 -m pytest -q
 ```
 
 Key environment variables: `ZABBIX_URL` (+ `ZABBIX_TOKEN`, or
-`ZABBIX_USER`/`ZABBIX_PASSWORD` for lab login), `MCP_URL`, `MCP_BEARER` or
+`ZABBIX_USER`/`ZABBIX_PASSWORD` for local login), `MCP_URL`, `MCP_BEARER` or
 `MCP_BEARER_FILE`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`.
 
 ## Repository layout
@@ -95,10 +95,9 @@ Key environment variables: `ZABBIX_URL` (+ `ZABBIX_TOKEN`, or
 mcp/      # Curated client catalog (curated-tools.json, 20 read-only tools) + loader/validator
 agent/    # Orchestrator: L0/L1/L2 router, read-only Zabbix client, thin MCP client, CLI
 l2agent/  # Local L2 agent: decision loop, guardrails, audit JSONL, proactive watch + notify
-docs/     # Public docs (English); internal working docs live in docs/internal/ (Spanish)
-scripts/  # Lab probes (ceiling probe, model benchmarks)
+docs/     # Public docs (English)
+scripts/  # Operational scripts (state backup)
 tests/    # Offline test suite (pytest; fakes, no network)
-odd/      # Internal task trackers
 ```
 
 ## Documentation
@@ -107,7 +106,6 @@ odd/      # Internal task trackers
 |---|---|
 | [`docs/architecture.md`](docs/architecture.md) | Canonical design: vision, principles, MCP decision, cost ladder, security, roadmap |
 | [`docs/technician-kit.md`](docs/technician-kit.md) | How a technician connects their own agent to the MCP hub: tools, etiquette, escalation |
-| `docs/internal/` | Internal working docs in Spanish: runbook, client proposal draft, model cost comparison, audit |
 
 ## Roadmap
 
@@ -115,7 +113,6 @@ odd/      # Internal task trackers
 - [x] MCP curated catalog (20 tools) + thin allowlist-gated client
 - [x] Local L2 agent: decision loop, guardrails, audit, watch/notify — merged to `main`
 - [ ] Mail adapter (Phase 4; reference instance is mail-first — Discord/Telegram per instance)
-- [ ] Open fix backlog (internal tracker: `odd/tasks/backlog-patas-flojas.md`)
 
 ## Development flow
 
