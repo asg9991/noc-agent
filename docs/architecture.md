@@ -1,7 +1,7 @@
 # NOC Agent — Architecture
 
 > Canonical design document for the conversational assistant that operates and
-> observes infrastructure. Product of the decisions agreed during lab design;
+> observes infrastructure. Product of the decisions agreed during design;
 > updated as the implementation moved from prototype to merged code.
 
 ---
@@ -138,7 +138,7 @@ configurations:
 
 | Config | L0 | L1 | L2 | Use |
 |---|---|---|---|---|
-| A | rules + buttons | local model (Ollama) | strong paid model | lab / clients with local infra |
+| A | rules + buttons | local model (Ollama) | strong paid model | clients with local infra |
 | B | rules + buttons | small paid model (Haiku class) | strong paid model | clients without local AI |
 | C | rules + buttons | — | strong paid model | minimal: everything ambiguous goes to the agent |
 
@@ -216,7 +216,7 @@ Dual audit:
 
 Sensitive writes require **explicit confirmation** (modal) before executing.
 
-## 8. Lab roadmap
+## 8. Implementation roadmap
 
 | Phase | Content | Status |
 |---|---|---|
@@ -228,8 +228,7 @@ Sensitive writes require **explicit confirmation** (modal) before executing.
 
 Phase 2 decision (2026-09-26, ratified): initMAX `zabbix-mcp-server` v1.36.1.
 Criteria applied: tool filtering by token (curated 15–25, never the full
-catalog), real read-only mode (no writes, no `raw_api_call`), project maturity
-(analytics: `anomaly_detect` and `capacity_forecast` verified in the lab).
+catalog), real read-only mode (no writes, no `raw_api_call`) and project maturity.
 
 ## 9. Open decisions
 

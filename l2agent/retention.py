@@ -19,7 +19,7 @@ Rotating does not rewrite history: the rotated file stays sealed with its
 full content; age pruning removes only what policy expired. Lines without a
 parseable `ts` are kept (deleting what is not understood would lose audit).
 
-Operational procedure and cron: docs/internal/runbook-operativo.md. Offsite
+Operational procedure and cron: deployment runbook. Offsite
 state backup: P14 in the backlog.
 """
 

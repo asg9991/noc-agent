@@ -6,7 +6,7 @@
 
 ## 1. Connection (your admin provides it)
 
-- **Endpoint**: your instance's (lab: `http://127.0.0.1:8080/mcp`).
+- **Endpoint**: your instance's (e.g. `http://127.0.0.1:8080/mcp`).
 - **Auth**: your own bearer token in the `Authorization: Bearer <your-token>`
   header. No bearer → `401`. Your token exposes only your role, nothing else.
 - **Protocol**: MCP streamable HTTP. Handshake first (`initialize`, keep the
@@ -72,7 +72,7 @@ boundary, not a doubt), network errors (retry, do not escalate).
 
 ## 6. Validation in 10 minutes (working proof, right away)
 
-Against the lab, with your token and role, these 3 must work without help:
+Against a test instance, with your token and role, these 3 must work without help:
 
 1. `problem_active_get` → list of problems with severity.
 2. `history_get` of a host with a problem → recent values.
